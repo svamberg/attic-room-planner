@@ -1,0 +1,1084 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attic Room Planner</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --panel: #ffffff; --ink: #1f2933; --muted: #6b7785; --line: #d8dde3;
+    --accent: #2563eb; --err: #dc2626; --warn: #d97706; --ok: #16a34a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--ink); font: 13px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; display: flex; flex-direction: column; }
+  header { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 15px; margin: 0 10px 0 0; white-space: nowrap; }
+  header .sep { width: 1px; align-self: stretch; background: var(--line); margin: 0 4px; }
+  button, select, input { font: inherit; }
+  button, select { padding: 4px 8px; border: 1px solid var(--line); background: #fff; border-radius: 5px; cursor: pointer; }
+  button:hover, select:hover { border-color: #aab4bf; }
+  header select { max-width: 200px; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  #dirty { color: var(--warn); font-weight: 600; }
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: 290px minmax(0, 1fr) minmax(0, 1fr); }
+  aside { overflow: auto; border-right: 1px solid var(--line); background: var(--panel); padding: 8px 10px 20px; }
+  aside h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 14px 0 4px; }
+  aside h2:first-child { margin-top: 2px; }
+  .list div { padding: 3px 6px; border-radius: 4px; cursor: pointer; display: flex; gap: 6px; align-items: center; }
+  .list div:hover { background: #eef2f7; }
+  .list div.sel { background: #dbe7ff; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: #cbd2d9; }
+  .dot.err { background: var(--err); } .dot.warn { background: var(--warn); } .dot.ok { background: var(--ok); }
+  .list small { color: var(--muted); margin-left: auto; white-space: nowrap; }
+  .form { display: grid; grid-template-columns: 78px 1fr; gap: 3px 6px; align-items: center; }
+  .form label { color: var(--muted); }
+  .form input, .form select { width: 100%; padding: 3px 5px; border: 1px solid var(--line); border-radius: 4px; }
+  .form input[type=color] { padding: 0; height: 24px; }
+  .form .row2 { grid-column: 1 / -1; display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+  .info { grid-column: 1 / -1; color: var(--muted); font-size: 12px; }
+  .problems div { padding: 3px 0 3px 16px; position: relative; cursor: pointer; }
+  .problems div::before { content: ""; position: absolute; left: 2px; top: 8px; width: 8px; height: 8px; border-radius: 50%; }
+  .problems .err::before { background: var(--err); } .problems .warn::before { background: var(--warn); } .problems .note::before { background: #3b82f6; }
+  .stats td { padding: 1px 6px 1px 0; } .stats td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  .help { color: var(--muted); font-size: 12px; }
+  .help kbd { border: 1px solid var(--line); border-radius: 3px; padding: 0 3px; background: #fafafa; }
+  #plan { position: relative; min-width: 0; min-height: 0; border-right: 1px solid var(--line); }
+  #plan svg { width: 100%; height: 100%; display: block; user-select: none; touch-action: none; }
+  #view { position: relative; min-width: 0; min-height: 0; }
+  #view canvas { display: block; width: 100%; height: 100%; }
+  .views { position: absolute; top: 8px; left: 8px; display: flex; gap: 4px; flex-wrap: wrap; z-index: 2; }
+  .views button { background: rgba(255,255,255,.9); }
+  .tag { position: absolute; bottom: 6px; left: 8px; color: var(--muted); font-size: 11px; pointer-events: none; }
+  #banner { display: none; padding: 6px 10px; background: #fff7e0; border-bottom: 1px solid #f0d58a; gap: 8px; align-items: center; flex-wrap: wrap; }
+  #banner.show { display: flex; }
+  #toast { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); background: #1f2933; color: #fff; padding: 6px 14px; border-radius: 6px; opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 10; }
+  #toast.show { opacity: .95; }
+  /* SVG */
+  .floor { fill: #fbf8f3; }
+  .grid { stroke: #e9e4dc; stroke-width: .6; }
+  .wall { fill: #6b6f76; }
+  .contour { stroke: #b08a5a; stroke-width: .7; stroke-dasharray: 4 3; fill: none; }
+  .ctext { fill: #9a7446; font-size: 8px; }
+  .dim { stroke: var(--accent); stroke-width: .8; fill: none; }
+  .dimt { fill: var(--accent); font-size: 9px; font-weight: 600; }
+  .outdim { fill: #555; font-size: 10px; }
+  .it rect.body, .it polygon.body { stroke: #4a4f57; stroke-width: 1; }
+  .it .front { stroke: #1f2933; stroke-width: 2.4; }
+  .it .deco { fill: none; stroke: #4a4f57; stroke-width: .6; opacity: .8; }
+  .it .clear { fill: rgba(37,99,235,.05); stroke: #7aa0e8; stroke-width: .7; stroke-dasharray: 3 3; }
+  .it text { font-size: 9px; fill: #1f2933; pointer-events: none; }
+  .it text.small { font-size: 7px; fill: #555; }
+  .it { cursor: move; }
+  .it.err .body { stroke: var(--err); stroke-width: 2.2; }
+  .it.warn .body { stroke: var(--warn); stroke-width: 2; }
+  .it.sel .body { stroke: var(--accent); stroke-width: 2.6; }
+  @media (max-width: 1100px) {
+    main { grid-template-columns: 1fr; grid-auto-rows: minmax(420px, 60vh); overflow: auto; }
+    aside { grid-row: 3; border-right: 0; }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three.module.js"
+} }
+</script>
+</head>
+<body>
+<header>
+  <h1 data-i18n>Attic Room Planner</h1>
+  <select id="fileSel" title="Variant (file)" data-i18n-title></select>
+  <span id="dirty"></span>
+  <button id="bSave" class="primary" title="Ctrl+S" data-i18n>Save</button>
+  <button id="bSaveAs" data-i18n>Save as variant…</button>
+  <button id="bReload" title="Reload the file from disk" data-i18n-title data-i18n>↻ Reload</button>
+  <span class="sep"></span>
+  <button id="bUndo" title="Ctrl+Z" data-i18n>↶ Undo</button>
+  <button id="bRedo" title="Ctrl+Y" data-i18n>↷ Redo</button>
+  <span class="sep"></span>
+  <select id="addSel"><option value="" data-i18n>+ Add furniture…</option></select>
+  <select id="addObs"><option value="" data-i18n>+ Add obstacle…</option><option value="beam" data-i18n>Beam</option><option value="strut" data-i18n>Sloped beam / brace</option><option value="post" data-i18n>Post</option><option value="radiator" data-i18n>Radiator</option><option value="box" data-i18n>Other obstacle</option></select>
+  <span class="sep"></span>
+  <button id="bDownload" data-i18n>Download JSON</button>
+  <button id="bImport" data-i18n>Open JSON…</button>
+  <input id="fileInput" type="file" accept=".json,application/json" hidden>
+  <span class="sep"></span>
+  <select id="langSel" title="Language"></select>
+</header>
+<div id="banner"></div>
+<main>
+  <aside>
+    <h2 data-i18n>Items</h2>
+    <div id="list" class="list"></div>
+    <h2 id="inspTitle">Properties</h2>
+    <div id="insp" class="form"></div>
+    <h2 data-i18n>Checks</h2>
+    <div id="problems" class="problems"></div>
+    <h2 data-i18n>Areas</h2>
+    <table id="stats" class="stats"></table>
+    <h2 data-i18n>Controls</h2>
+    <div class="help" data-i18n-html>Drag items in the floor plan (they snap to walls and edges, <kbd>Shift</kbd> = 1 cm steps, <kbd>Alt</kbd> = no snapping).<br><kbd>R</kbd> rotate by 90°, <kbd>Shift+R</kbd> back, arrows move by 1 cm (<kbd>Shift</kbd> 10 cm), <kbd>Del</kbd> delete, <kbd>Ctrl+D</kbd> duplicate, <kbd>Ctrl+Z</kbd>/<kbd>Ctrl+Y</kbd>, <kbd>Ctrl+S</kbd> save.<br>Thick line = front of the item, dashed rectangle = space needed in front of it. Brown dashed lines = ceiling height under the slope.</div>
+  </aside>
+  <div id="plan"><svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg><div class="tag" data-i18n>Floor plan · cm</div></div>
+  <div id="view">
+    <div class="views">
+      <button data-view="iso" data-i18n>Overview</button>
+      <button data-view="slope" data-i18n>Toward the slope</button>
+      <button data-view="door" data-i18n>From the door (eyes 150 cm)</button>
+      <button data-view="top" data-i18n>Top</button>
+      <label><input type="checkbox" id="cLabels" checked> <span data-i18n>labels</span></label>
+      <button id="bShot" data-i18n>PNG snapshot</button>
+    </div>
+    <div class="tag" data-i18n>3D · drag = rotate, wheel = zoom, right button = pan, click = select</div>
+  </div>
+</main>
+<div id="toast"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from './vendor/OrbitControls.js';
+import cs from './lang/cs.js';
+
+// ---------------------------------------------------------------- i18n
+// English strings in the code are the keys; lang/<code>.js maps them to a translation.
+const LANGS = { en: { name: 'English', dict: { '@sock': 'S', '@sw': 'Sw' } }, cs };
+const params = new URLSearchParams(location.search);
+const LANG = (() => { const l = params.get('lang') || (() => { try { return localStorage.getItem('atticPlannerLang'); } catch { return null; } })(); return LANGS[l] ? l : 'en'; })();
+const tr = (s, v) => { let x = LANGS[LANG].dict?.[s] ?? s; if (v) x = x.replace(/\{(\w+)\}/g, (m, k) => v[k] ?? m); return x; };
+document.documentElement.lang = LANG;
+document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = tr(el.textContent.trim()); });
+document.querySelectorAll('[data-i18n-html]').forEach(el => { el.innerHTML = tr(el.innerHTML.trim()); });
+document.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = tr(el.title); });
+{
+  const ls = document.querySelector('#langSel');
+  ls.innerHTML = Object.entries(LANGS).map(([k, l]) => `<option value="${k}"${k === LANG ? ' selected' : ''}>${l.name}</option>`).join('');
+  ls.onchange = () => { try { localStorage.setItem('atticPlannerLang', ls.value); } catch { } const q = new URLSearchParams(location.search); q.set('lang', ls.value); location.search = q.toString(); };
+}
+const urlFor = name => '?f=' + encodeURIComponent(name) + (params.get('lang') ? '&lang=' + params.get('lang') : '');
+
+// ---------------------------------------------------------------- library
+const LIB = [
+  { name: 'Bed 90×200', type: 'bed', w: 100, d: 210, h: 85, mh: 50, color: '#c9a27a' },
+  { name: 'Bed 140×200', type: 'bed', w: 150, d: 210, h: 85, mh: 50, color: '#c9a27a' },
+  { name: 'Bed 160×200', type: 'bed', w: 170, d: 210, h: 85, mh: 50, color: '#c9a27a' },
+  { name: 'Bed 90×200 with pull-out trundle', type: 'cabinbed', w: 210, d: 100, h: 80, mh: 55, trundle: true, drawers: 1, clear: 100, color: '#c9a27a' },
+  { name: "Captain's bed 90×200 with drawers (mattress at 90)", type: 'cabinbed', w: 210, d: 100, h: 110, mh: 90, drawers: 3, clear: 55, color: '#c9a27a' },
+  { name: 'Raised bed 90×200 (base 125)', type: 'loftbed', w: 210, d: 100, h: 165, dh: 125, clear: 60, color: '#c9a27a' },
+  { name: 'Loft bed 90×200 over a desk (base 165)', type: 'loftbed', w: 210, d: 100, h: 205, dh: 165, clear: 60, color: '#c9a27a' },
+  { name: 'Raised bed 140×200 (base 125)', type: 'loftbed', w: 210, d: 150, h: 165, dh: 125, clear: 60, color: '#c9a27a' },
+  { name: 'Loft bed 140×200 over a desk (base 165)', type: 'loftbed', w: 210, d: 150, h: 205, dh: 165, clear: 60, color: '#c9a27a' },
+  { name: 'Raised bed 90×200 on cabinets (base 135)', type: 'loftbed', w: 210, d: 100, h: 175, dh: 135, clear: 0, color: '#c9a27a' },
+  { name: 'Steps with storage drawers', type: 'stairs', w: 50, d: 90, h: 135, steps: 4, clear: 50, color: '#c9a27a' },
+  { name: 'Wardrobe 100×58×236', type: 'wardrobe', w: 100, d: 58, h: 236, clear: 60, color: '#ece8e1' },
+  { name: 'Wardrobe 50×58×236', type: 'wardrobe', w: 50, d: 58, h: 236, clear: 60, color: '#ece8e1' },
+  { name: 'Wardrobe 100×58×201', type: 'wardrobe', w: 100, d: 58, h: 201, clear: 60, color: '#ece8e1' },
+  { name: 'Wardrobe 100×35×201 (shallow)', type: 'wardrobe', w: 100, d: 35, h: 201, clear: 50, color: '#ece8e1' },
+  { name: 'Desk 120×60', type: 'desk', w: 120, d: 60, h: 75, clear: 70, color: '#d8c3a5' },
+  { name: 'Desk 140×70', type: 'desk', w: 140, d: 70, h: 75, clear: 70, color: '#d8c3a5' },
+  { name: 'Desk 160×80', type: 'desk', w: 160, d: 80, h: 75, clear: 70, color: '#d8c3a5' },
+  { name: 'Office chair', type: 'chair', w: 62, d: 62, h: 110, color: '#3d4655' },
+  { name: 'Shelf unit 77×77 (2×2)', type: 'shelf', w: 77, d: 39, h: 77, cols: 2, rows: 2, clear: 30, color: '#f3f3f1' },
+  { name: 'Shelf unit 77×147 (2×4)', type: 'shelf', w: 77, d: 39, h: 147, cols: 2, rows: 4, clear: 30, color: '#f3f3f1' },
+  { name: 'Shelf unit 147×77 (4×2)', type: 'shelf', w: 147, d: 39, h: 77, cols: 4, rows: 2, clear: 30, color: '#f3f3f1' },
+  { name: 'Shelf unit 147×147 (4×4)', type: 'shelf', w: 147, d: 39, h: 147, cols: 4, rows: 4, clear: 30, color: '#f3f3f1' },
+  { name: 'Bookcase 80×28×202', type: 'shelf', w: 80, d: 28, h: 202, cols: 1, rows: 6, back: true, clear: 30, color: '#f3f3f1' },
+  { name: 'Chest of drawers 80×48×100', type: 'drawers', w: 80, d: 48, h: 100, drawers: 4, clear: 50, color: '#ece8e1' },
+  { name: 'Bedside table 40×40×55', type: 'drawers', w: 40, d: 40, h: 55, drawers: 2, color: '#c9a27a' },
+  { name: 'Wall shelf 80×25', type: 'wallshelf', w: 80, d: 25, h: 3, z: 150, color: '#d8c3a5' },
+  { name: 'Bean bag', type: 'box', w: 80, d: 80, h: 60, color: '#c0504d' },
+  { name: 'Rug 160×230', type: 'rug', w: 160, d: 230, h: 1, collide: false, color: '#8fb3c9' },
+  { name: 'Generic box', type: 'box', w: 50, d: 50, h: 50, color: '#bbbbbb' },
+];
+const TYPES = { cornerwardrobe: 'corner wardrobe (angled front)', bed: 'bed', loftbed: 'raised bed', cabinbed: 'bed with storage/trundle', stairs: 'steps with drawers', wardrobe: 'wardrobe', desk: 'desk', chair: 'chair', shelf: 'shelf unit', drawers: 'chest of drawers', wallshelf: 'wall shelf', rug: 'rug', box: 'box' };
+const OBS_TYPES = { beam: 'beam', strut: 'sloped beam / brace', post: 'post', radiator: 'radiator', box: 'obstacle' };
+const FIX_TYPES = { socket: 'socket', light: 'light', switch: 'switch' };
+const WALLS = { S: 'S – knee wall', N: 'N – opposite', W: 'W – left (x=0)', E: 'E – right' };
+for (const l of LIB) l.name = tr(l.name);
+for (const o of [TYPES, OBS_TYPES, FIX_TYPES, WALLS]) for (const k in o) o[k] = tr(o[k]);
+
+// ---------------------------------------------------------------- state
+const state = { model: null, file: params.get('f') || 'room.json', sel: null, dirty: false, diskText: null, pendingDisk: null, labels: params.get('labels') !== '0', api: false };
+document.querySelector('#cLabels').checked = state.labels;
+const undoStack = [], redoStack = [];
+const snap = () => JSON.stringify(state.model);
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const r1 = v => Math.round(v * 10) / 10;
+
+function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2200); }
+function pushUndo(prev) { undoStack.push(prev); if (undoStack.length > 300) undoStack.shift(); redoStack.length = 0; }
+function mutate(fn, opts) { const prev = snap(); fn(); if (snap() !== prev) { pushUndo(prev); changed(opts); } }
+function changed(opts = {}) { state.dirty = true; saveDraft(); renderAll(opts); }
+
+function normalize(m) {
+  m.meta ??= {}; m.room ??= { length: 400, depth: 300, height: 250 };
+  m.room.wallThickness ??= 15;
+  m.room.slope ??= { kneeHeight: m.room.height, angle: 45 };
+  m.openings ??= []; m.obstacles ??= []; m.furniture ??= []; m.fixtures ??= []; m.room.niches ??= [];
+  for (const k of ['obstacles', 'furniture']) for (const it of m[k]) { it.rot ??= 0; it.z ??= 0; it.x ??= 0; it.y ??= 0; }
+  let n = 1; for (const k of ['openings', 'obstacles', 'furniture', 'fixtures']) for (const it of m[k]) it.id ??= 'id' + (n++);
+  return m;
+}
+function find(id) {
+  if (id === '@room') return ['room', state.model.room];
+  for (const k of ['furniture', 'obstacles', 'openings', 'fixtures']) { const e = state.model[k].find(e => e.id === id); if (e) return [k, e]; }
+  return [null, null];
+}
+function newId(base) { base = base.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'item'; let id = base, i = 2; while (find(id)[1]) id = base + '-' + (i++); return id; }
+
+// ---------------------------------------------------------------- geometry
+function R() {
+  const r = state.model.room, s = r.slope || {};
+  const k = s.kneeHeight ?? r.height, t = s.run > 0 ? (r.height - k) / s.run : Math.tan((s.angle ?? 45) * Math.PI / 180);
+  const ys = k >= r.height ? 0 : (r.height - k) / t;
+  return {
+    L: r.length, D: r.depth, H: r.height, k, t, ys, T: r.wallThickness || 15,
+    ceil: y => Math.min(r.height, k + Math.max(0, y) * t),
+    yAt: h => Math.max(0, (h - k) / t),
+  };
+}
+function strutBB(it) { const hw = (it.w || 14) / 2, hd = (it.d || 14) / 2; return { x0: Math.min(it.x, it.x2) - hw, x1: Math.max(it.x, it.x2) + hw, y0: Math.min(it.y, it.y2) - hw, y1: Math.max(it.y, it.y2) + hw, z0: Math.min(it.z, it.z2) - hd, z1: Math.max(it.z, it.z2) + hd }; }
+// corner wardrobe: pentagon in a w×d rectangle at a corner, arm depths dA (at wall S/N) and dB (at wall W/E)
+function cornerPoly(it) {
+  const { w, d } = it, dA = it.dA ?? 60, dB = it.dB ?? 50, c = it.corner || 'NE';
+  let p = [[0, d], [w, d], [w, 0], [w - dB, 0], [0, d - dA]]; // NE: top-right corner, front = points 3→4
+  if (c[1] === 'W') p = p.map(([x, y]) => [w - x, y]);
+  if (c[0] === 'S') p = p.map(([x, y]) => [x, d - y]);
+  return p.map(([x, y]) => [it.x + x, it.y + y]);
+}
+const polyArea = p => Math.abs(p.reduce((a, [x, y], i) => { const [x2, y2] = p[(i + 1) % p.length]; return a + x * y2 - x2 * y; }, 0)) / 2;
+function fp(it) { if (it.type === 'cornerwardrobe') return { x: it.x, y: it.y, w: it.w, d: it.d, r: 0 }; if (it.type === 'strut') { const b = strutBB(it); return { x: b.x0, y: b.y0, w: b.x1 - b.x0, d: b.y1 - b.y0, r: 0 }; } const r = ((it.rot || 0) % 360 + 360) % 360; const s = r % 180 === 0; return { x: it.x, y: it.y, w: s ? it.w : it.d, d: s ? it.d : it.w, r }; }
+function box(it) { if (it.type === 'strut') return strutBB(it); const f = fp(it), z = it.z || 0; return { x0: f.x, x1: f.x + f.w, y0: f.y, y1: f.y + f.d, z0: it.type === 'loftbed' ? z + (it.dh ?? 125) - 12 : z, z1: z + it.h }; }
+const mattressTop = it => it.type === 'loftbed' ? (it.z || 0) + (it.dh ?? 125) + 15 : (it.type === 'bed' || it.type === 'cabinbed') ? (it.mh ?? 50) : null;
+// local coordinates (u along the width, v from back to front) -> room
+function loc(it, u, v) {
+  const f = fp(it);
+  switch (f.r) {
+    case 90: return [f.x + f.w - v, f.y + u];
+    case 180: return [f.x + f.w - u, f.y + f.d - v];
+    case 270: return [f.x + v, f.y + f.d - u];
+    default: return [f.x + u, f.y + v];
+  }
+}
+function frontZone(it, c) {
+  const b = box(it), f = fp(it);
+  const z = { z0: 0, z1: b.z1 };
+  switch (f.r) {
+    case 90: return { ...z, x0: b.x0 - c, x1: b.x0, y0: b.y0, y1: b.y1 };
+    case 180: return { ...z, x0: b.x0, x1: b.x1, y0: b.y0 - c, y1: b.y0 };
+    case 270: return { ...z, x0: b.x1, x1: b.x1 + c, y0: b.y0, y1: b.y1 };
+    default: return { ...z, x0: b.x0, x1: b.x1, y0: b.y1, y1: b.y1 + c };
+  }
+}
+function wallFrame(wall) {
+  const { L, D } = R();
+  return {
+    S: { o: [0, 0], a: [1, 0], n: [0, 1] }, N: { o: [0, D], a: [1, 0], n: [0, -1] },
+    W: { o: [0, 0], a: [0, 1], n: [1, 0] }, E: { o: [L, 0], a: [0, 1], n: [-1, 0] },
+  }[wall] || { o: [0, D], a: [1, 0], n: [0, -1] };
+}
+const wp = (fr, s, t) => [fr.o[0] + fr.a[0] * s + fr.n[0] * t, fr.o[1] + fr.a[1] * s + fr.n[1] * t];
+function rectOf(pts) { const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]); return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }; }
+function doorZone(o) {
+  if (o.type !== 'door' || o.swing === 'out') return null;
+  const fr = wallFrame(o.wall), t0 = -(o.inset || 0);
+  return { ...rectOf([wp(fr, o.offset, t0), wp(fr, o.offset + o.width, t0 + o.width)]), z0: 0, z1: o.height || 197 };
+}
+function windowZone(o) {
+  const { yAt } = R();
+  if (o.type === 'roofWindow') return { x0: o.offset, x1: o.offset + o.width, y0: yAt(o.zBottom), y1: yAt(o.zTop) + 20, z0: o.zBottom, z1: o.zTop };
+  if (o.type === 'window') { const fr = wallFrame(o.wall); return { ...rectOf([wp(fr, o.offset, 0), wp(fr, o.offset + o.width, 25)]), z0: o.zBottom, z1: o.zTop }; }
+  return null;
+}
+// sloped beam: sample the axis, a point inside the box grown by half the cross-section
+function strutHit(a, it, e = 0.5) {
+  const hw = (it.w || 14) / 2 - e, hd = (it.d || 14) / 2 - e, n = Math.max(2, Math.ceil(Math.hypot(it.x2 - it.x, it.y2 - it.y, it.z2 - it.z) / 3));
+  for (let i = 0; i <= n; i++) {
+    const t = i / n, x = it.x + (it.x2 - it.x) * t, y = it.y + (it.y2 - it.y) * t, z = it.z + (it.z2 - it.z) * t;
+    if (x > a.x0 - hw && x < a.x1 + hw && y > a.y0 - hw && y < a.y1 + hw && z > a.z0 - hd && z < a.z1 + hd) return true;
+  }
+  return false;
+}
+const hits = (a, it) => it.type === 'strut' ? strutHit(a, it) : ov(a, box(it));
+function moveBy(it, dx, dy) { it.x = r1(it.x + dx); it.y = r1(it.y + dy); if (it.type === 'strut') { it.x2 = r1(it.x2 + dx); it.y2 = r1(it.y2 + dy); } }
+const ov = (a, b, e = 0.5) => a.x0 < b.x1 - e && b.x0 < a.x1 - e && a.y0 < b.y1 - e && b.y0 < a.y1 - e && a.z0 < b.z1 - e && b.z0 < a.z1 - e;
+
+// ---------------------------------------------------------------- checks
+function check() {
+  const m = state.model, g = R(), out = [], st = {};
+  const RK = { note: 1, warn: 2, err: 3 }, add = (sev, msg, ...ids) => { out.push({ sev, msg, ids }); for (const id of ids) if (!st[id] || RK[st[id]] < RK[sev]) st[id] = sev; };
+  const F = m.furniture, O = m.obstacles;
+  const solid = it => it.collide !== false && it.type !== 'rug';
+  for (const it of [...F, ...O]) {
+    const b = box(it);
+    if (it.type === 'strut') continue;
+    if (b.x0 < -0.5 || b.y0 < -0.5 || b.x1 > g.L + 0.5 || b.y1 > g.D + 0.5) add('err', tr('{name}: extends outside the room', { name: it.name }), it.id);
+    const c = g.ceil(b.y0);
+    if (it.type !== 'beam' && !it.slopeFit && b.z1 > c + 0.5) add('err', tr('{name}: hits the slope (ceiling {c} cm, top edge {z} cm)', { name: it.name, c: Math.round(c), z: Math.round(b.z1) }), it.id);
+  }
+  for (let i = 0; i < F.length; i++) {
+    const a = F[i]; if (!solid(a)) continue;
+    for (let j = i + 1; j < F.length; j++) { const b = F[j]; if (solid(b) && ov(box(a), box(b))) add('err', tr('{a} × {b}: overlap', { a: a.name, b: b.name }), a.id, b.id); }
+    for (const o of O) if (hits(box(a), o)) add('err', tr('{a}: collides with {b}', { a: a.name, b: o.name }), a.id, o.id);
+    for (const o of m.openings) {
+      const dz = doorZone(o); if (dz && ov(box(a), dz)) add('err', tr('{name}: blocks the door from opening', { name: a.name }), a.id, o.id);
+      const wz = windowZone(o); if (wz && ov(box(a), wz)) add('warn', tr('{name}: covers the window', { name: a.name }), a.id, o.id);
+    }
+  }
+  for (const it of F) {
+    const mt = mattressTop(it); if (mt == null) continue;
+    const bb = box(it), c = g.ceil(bb.y0), free = c - mt;
+    if (free < 90) add('warn', tr('{name}: only {free} cm above the mattress at the lower side (~90 cm to sit up)', { name: it.name, free: Math.round(free) }), it.id);
+    const above = { ...bb, z0: mt, z1: mt + 90 };
+    for (const o of O) if (hits(above, o)) add('warn', tr('{name}: {o} is within 90 cm above the mattress', { name: it.name, o: o.name }), it.id, o.id);
+  }
+  // sockets covered by furniture (info only)
+  for (const fx of m.fixtures || []) {
+    if (fx.type === 'light' || !fx.wall) continue;
+    const [px, py] = fixturePos(fx), z = fx.z ?? 30;
+    for (const a of F) { if (!solid(a)) continue; const b = box(a); if (px > b.x0 - 3 && px < b.x1 + 3 && py > b.y0 - 3 && py < b.y1 + 3 && z > b.z0 && z < b.z1) add('note', tr('{fx}: covered by {a} (plan a cut-out or move it)', { fx: fx.name || FIX_TYPES[fx.type], a: a.name }), fx.id, a.id); }
+  }
+  // space in front of furniture and radiators
+  for (const it of [...F, ...O]) {
+    if (!(it.clear > 0) || !solid(it)) continue;
+    const z = frontZone(it, it.clear);
+    if (z.x0 < -0.5 || z.y0 < -0.5 || z.x1 > g.L + 0.5 || z.y1 > g.D + 0.5) add('warn', tr('{name}: no {c} cm of free space in front (wall)', { name: it.name, c: it.clear }), it.id);
+    for (const b of [...F, ...O]) {
+      if (b === it || !solid(b) || b.type === 'chair' || (it.group && it.group === b.group) || (b.type !== 'strut' && (b.z || 0) > z.z1)) continue;
+      if (hits(z, b)) add('warn', tr('{name}: {b} is in the way in front (needs {c} cm)', { name: it.name, b: b.name, c: it.clear }), it.id, b.id);
+    }
+    const need = it.slopeFit ? 0 : it.type === 'wardrobe' ? box(it).z1 : it.type === 'desk' ? 140 : 0;
+    if (need && g.ceil(Math.max(0, z.y0)) < need - 0.5) add('warn', tr('{name}: the ceiling in front is only {c} cm ({what})', { name: it.name, c: Math.round(g.ceil(Math.max(0, z.y0))), what: tr(it.type === 'wardrobe' ? 'doors' : 'head when seated') }), it.id);
+  }
+  return { list: out, st };
+}
+
+function fixturePos(fx) { if (!fx.wall) return [fx.x, fx.y]; const fr = wallFrame(fx.wall); return wp(fr, fx.offset, -(fx.inset || 0)); }
+function stats() {
+  const g = R(), m = state.model;
+  const area = g.L * g.D / 1e4;
+  const stand = g.L * Math.max(0, g.D - Math.min(g.D, g.yAt(190))) / 1e4;
+  let used = 0; for (const it of m.furniture) if (it.type !== 'rug' && it.type !== 'wallshelf' && it.type !== 'loftbed' && !(it.z > 0)) { const f = fp(it); used += (it.type === 'cornerwardrobe' ? polyArea(cornerPoly(it)) : f.w * f.d) / 1e4; }
+  return [[tr('Floor'), area], [tr('Height ≥ 190 cm'), stand], [tr('Under furniture'), used], [tr('Free floor'), area - used]];
+}
+
+// ---------------------------------------------------------------- 2D floor plan
+const svg = $('#svg');
+let problems = { list: [], st: {} };
+
+function renderPlan() {
+  const m = state.model, g = R(), { L, D, H, T, ys } = g;
+  const M = T + 34, Y = y => D - y;
+  svg.setAttribute('viewBox', `${-M} ${-M} ${L + 2 * M} ${D + 2 * M}`);
+  let s = `<defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#e7d9c3" stroke-width="3"/></pattern></defs>`;
+  s += `<rect class="floor" x="0" y="0" width="${L}" height="${D}"/>`;
+  for (let x = 50; x < L; x += 50) s += `<line class="grid" x1="${x}" y1="0" x2="${x}" y2="${D}"/>`;
+  for (let y = 50; y < D; y += 50) s += `<line class="grid" x1="0" y1="${Y(y)}" x2="${L}" y2="${Y(y)}"/>`;
+  if (ys > 0) {
+    const yy = Math.min(ys, D);
+    s += `<rect x="0" y="${Y(yy)}" width="${L}" height="${yy}" fill="url(#hatch)" opacity=".7"/>`;
+    for (let h = Math.ceil((g.k + 1) / 20) * 20; h < H; h += 20) {
+      const y = g.yAt(h); if (y >= D) break;
+      s += `<line class="contour" x1="0" y1="${Y(y)}" x2="${L}" y2="${Y(y)}"/><text class="ctext" x="${L - 3}" y="${Y(y) - 2}" text-anchor="end">${h}</text>`;
+    }
+    s += `<text class="ctext" x="${L - 3}" y="${Y(0) - 2}" text-anchor="end">${g.k}</text>`;
+  }
+  s += `<path class="wall" fill-rule="evenodd" d="M${-T} ${-T}h${L + 2 * T}v${D + 2 * T}h${-(L + 2 * T)}z M0 0h${L}v${D}h${-L}z"/>`;
+  for (const n of m.room.niches || []) { // niche in a wall (extra floor)
+    const fr = wallFrame(n.wall), rc = rectOf([wp(fr, n.offset, 0.5), wp(fr, n.offset + n.length, -n.depth)]);
+    s += `<rect class="floor" x="${rc.x0}" y="${Y(rc.y1)}" width="${rc.x1 - rc.x0}" height="${rc.y1 - rc.y0}" stroke="none"/>`;
+    const a = wp(fr, n.offset, 0), b = wp(fr, n.offset, -n.depth), c = wp(fr, n.offset + n.length, -n.depth), d = wp(fr, n.offset + n.length, 0);
+    s += `<polyline points="${a[0]},${Y(a[1])} ${b[0]},${Y(b[1])} ${c[0]},${Y(c[1])} ${d[0]},${Y(d[1])}" fill="none" stroke="#5b6472" stroke-width="1.5"/>`;
+  }
+  // openings
+  for (const o of m.openings) {
+    const sel = state.sel === o.id ? ' sel' : '', cls = problems.st[o.id] || '';
+    if (o.type === 'roofWindow') {
+      const y0 = g.yAt(o.zBottom), y1 = g.yAt(o.zTop);
+      s += `<g class="it ${cls}${sel}" data-id="${esc(o.id)}"><rect class="body" x="${o.offset}" y="${Y(y1)}" width="${o.width}" height="${y1 - y0}" fill="#bfe0f5" fill-opacity=".8" stroke-dasharray="4 2"/><text x="${o.offset + o.width / 2}" y="${Y((y0 + y1) / 2) + 3}" text-anchor="middle" class="small">${esc(o.name)}</text></g>`;
+    } else {
+      const fr0 = wallFrame(o.wall), ins = o.inset || 0, fr = { ...fr0, o: wp(fr0, 0, -ins) };
+      const gap = rectOf([wp(fr, o.offset, -T - 1), wp(fr, o.offset + o.width, 1)]);
+      let inner = `<rect x="${gap.x0}" y="${Y(gap.y1)}" width="${gap.x1 - gap.x0}" height="${gap.y1 - gap.y0}" fill="${o.type === 'door' ? '#fbf8f3' : '#bfe0f5'}" class="body"/>`;
+      if (o.type === 'door') {
+        const left = o.hinge !== 'right', sgn = o.swing === 'out' ? -1 : 1;
+        const h = wp(fr, left ? o.offset : o.offset + o.width, 0), pc = wp(fr, left ? o.offset + o.width : o.offset, 0), po = wp(fr, left ? o.offset : o.offset + o.width, sgn * o.width);
+        const S = p => [p[0], Y(p[1])], [hx, hy] = S(h), [cx, cy] = S(pc), [px, py] = S(po);
+        const cr = (cx - hx) * (py - hy) - (cy - hy) * (px - hx);
+        inner += `<line x1="${hx}" y1="${hy}" x2="${px}" y2="${py}" stroke="#4a4f57" stroke-width="1.6"/><path d="M${cx} ${cy}A${o.width} ${o.width} 0 0 ${cr > 0 ? 1 : 0} ${px} ${py}" fill="none" stroke="#4a4f57" stroke-width=".7" stroke-dasharray="3 2"/>`;
+      }
+      s += `<g class="it ${cls}${sel}" data-id="${esc(o.id)}">${inner}</g>`;
+    }
+  }
+  // obstacles + furniture
+  const items = [...m.furniture.filter(i => i.type === 'rug'), ...m.obstacles, ...m.furniture.filter(i => i.type !== 'rug' && i.type !== 'loftbed').sort((a, b) => (a.z || 0) - (b.z || 0)), ...m.furniture.filter(i => i.type === 'loftbed')];
+  for (const it of items) s += itemSvg(it, Y);
+  for (const fx of m.fixtures || []) {
+    const [x, y] = fixturePos(fx), cls = problems.st[fx.id] || '', sel = state.sel === fx.id ? ' sel' : '';
+    let inner;
+    if (fx.type === 'light') inner = `<circle class="body" cx="${x}" cy="${Y(y)}" r="9" fill="#fff6c2" stroke="#8a7a2a"/><path d="M${x - 6} ${Y(y) - 6}l12 12M${x + 6} ${Y(y) - 6}l-12 12" stroke="#8a7a2a" stroke-width="1.2"/>`;
+    else { const t = tr(fx.type === 'switch' ? '@sw' : '@sock'); inner = `<rect class="body" x="${x - 6}" y="${Y(y) - 6}" width="12" height="12" rx="2" fill="#fff" stroke="#c2410c" stroke-width="1.3"/><text x="${x}" y="${Y(y) + 3.5}" text-anchor="middle" class="small" style="font-size:9px;fill:#c2410c;font-weight:700">${t}</text>`; }
+    s += `<g class="it fx ${cls}${sel}" data-id="${esc(fx.id)}"><title>${esc(fx.name || FIX_TYPES[fx.type])}${fx.z != null ? ' · v=' + fx.z : ''}</title>${inner}</g>`;
+  }
+  // dimensions of the selected item
+  const [, se] = find(state.sel);
+  if (se && se.w !== undefined && se.x !== undefined) {
+    const b = box(se), cy = (b.y0 + b.y1) / 2, cx = (b.x0 + b.x1) / 2;
+    const dl = (x1, y1, x2, y2, t, tx, ty) => `<line class="dim" x1="${x1}" y1="${Y(y1)}" x2="${x2}" y2="${Y(y2)}"/><text class="dimt" x="${tx}" y="${Y(ty)}" text-anchor="middle">${t}</text>`;
+    if (b.x0 > 0.5) s += dl(0, cy, b.x0, cy, r1(b.x0), b.x0 / 2, cy + 3);
+    if (L - b.x1 > 0.5) s += dl(b.x1, cy, L, cy, r1(L - b.x1), (b.x1 + L) / 2, cy + 3);
+    if (b.y0 > 0.5) s += dl(cx, 0, cx, b.y0, r1(b.y0), cx + 12, b.y0 / 2);
+    if (D - b.y1 > 0.5) s += dl(cx, b.y1, cx, D, r1(D - b.y1), cx + 12, (b.y1 + D) / 2);
+  }
+  // outer dimensions and wall names
+  const wn = m.room.wallNames || {};
+  s += `<text class="outdim" x="${L / 2}" y="${D + T + 13}" text-anchor="middle">${L} · ${esc(wn.S || 'S')}</text>`;
+  s += `<text class="outdim" x="${L / 2}" y="${-T - 5}" text-anchor="middle">${L} · ${esc(wn.N || 'N')}</text>`;
+  s += `<text class="outdim" transform="translate(${-T - 6} ${D / 2}) rotate(-90)" text-anchor="middle">${D} · ${esc(wn.W || 'W')}</text>`;
+  s += `<text class="outdim" transform="translate(${L + T + 12} ${D / 2}) rotate(-90)" text-anchor="middle">${D} · ${esc(wn.E || 'E')}</text>`;
+  svg.innerHTML = s;
+}
+
+function itemSvg(it, Y) {
+  const f = fp(it), cls = problems.st[it.id] || '', sel = state.sel === it.id ? ' sel' : '';
+  const P = (u, v) => { const [x, y] = loc(it, u, v); return `${r1(x)},${r1(Y(y))}`; };
+  const poly = (u0, v0, u1, v1, c, extra = '') => `<polygon class="${c}" points="${P(u0, v0)} ${P(u1, v0)} ${P(u1, v1)} ${P(u0, v1)}" ${extra}/>`;
+  const line = (u0, v0, u1, v1, c) => { const [a, b] = P(u0, v0).split(','), [c2, d] = P(u1, v1).split(','); return `<line class="${c}" x1="${a}" y1="${b}" x2="${c2}" y2="${d}"/>`; };
+  const { w, d } = it;
+  if (it.type === 'strut') {
+    const dx = it.x2 - it.x, dy = it.y2 - it.y, l = Math.hypot(dx, dy) || 1, nx = -dy / l * w / 2, ny = dx / l * w / 2;
+    const pt = (x, y) => `${r1(x)},${r1(Y(y))}`;
+    let q = `<g class="it ${cls}${sel}" data-id="${esc(it.id)}"><polygon class="body" points="${pt(it.x + nx, it.y + ny)} ${pt(it.x2 + nx, it.y2 + ny)} ${pt(it.x2 - nx, it.y2 - ny)} ${pt(it.x - nx, it.y - ny)}" fill="${it.color || '#8b5a2b'}" fill-opacity=".45" stroke-dasharray="5 3"/>`;
+    q += `<text class="small" x="${it.x}" y="${Y(it.y) + (dy > 0 ? 9 : -3)}" text-anchor="middle" style="font-size:7px">${Math.round(it.z)}</text><text class="small" x="${it.x2}" y="${Y(it.y2) + (dy > 0 ? -3 : 9)}" text-anchor="middle" style="font-size:7px">${Math.round(it.z2)}</text>`;
+    const cx = (it.x + it.x2) / 2, cy = (it.y + it.y2) / 2, ang = Math.atan2(-dy, dx) * 180 / Math.PI, a2 = ang > 90 ? ang - 180 : ang < -90 ? ang + 180 : ang;
+    return q + `<text x="${cx}" y="${Y(cy) - 3}" text-anchor="middle" style="font-size:7px" transform="rotate(${r1(a2)} ${cx} ${Y(cy)})">${esc(it.name)}</text></g>`;
+  }
+  if (it.type === 'cornerwardrobe') {
+    const p = cornerPoly(it), pts = p.map(([x, y]) => `${r1(x)},${r1(Y(y))}`).join(' '), [a, b] = [p[3], p[4]], mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+    const cx = p.reduce((s, q) => s + q[0], 0) / 5, cy = p.reduce((s, q) => s + q[1], 0) / 5;
+    return `<g class="it ${cls}${sel}" data-id="${esc(it.id)}"><polygon class="body" points="${pts}" fill="${it.color || '#ece8e1'}" fill-opacity=".9"/><line class="front" x1="${a[0]}" y1="${Y(a[1])}" x2="${b[0]}" y2="${Y(b[1])}"/>`
+      + `<line class="deco" x1="${mx}" y1="${Y(my)}" x2="${mx + (cx - mx) * .15}" y2="${Y(my + (cy - my) * .15)}"/><text x="${cx}" y="${Y(cy)}" text-anchor="middle" style="font-size:8px">${esc(it.name)}</text>`
+      + `<text class="small" x="${cx}" y="${Y(cy) + 8}" text-anchor="middle" style="font-size:6px">${tr('front {n} cm', { n: Math.round(Math.hypot(a[0] - b[0], a[1] - b[1])) })}</text></g>`;
+  }
+  let s = `<g class="it ${cls}${sel}" data-id="${esc(it.id)}">`;
+  if (it.clear > 0) { const z = frontZone(it, it.clear); s += `<rect class="clear" x="${z.x0}" y="${Y(z.y1)}" width="${z.x1 - z.x0}" height="${z.y1 - z.y0}"/>`; }
+  const isObs = !!OBS_TYPES[it.type] && state.model.obstacles.includes(it);
+  const fill = it.color || (it.type === 'beam' || it.type === 'post' ? '#8b5a2b' : it.type === 'radiator' ? '#e3e6ea' : '#cccccc');
+  const op = it.type === 'loftbed' ? .3 : it.type === 'rug' ? .45 : it.type === 'beam' ? .55 : (it.z > 0 ? .6 : .9);
+  s += poly(0, 0, w, d, 'body', `fill="${fill}" fill-opacity="${op}"${it.type === 'beam' || it.type === 'loftbed' ? ' stroke-dasharray="5 3"' : ''}`);
+  if (it.type === 'stairs') { const n = it.steps || 4; for (let i = 1; i < n; i++) s += line(0, d * i / n, w, d * i / n, 'deco'); }
+  if (it.type === 'cabinbed') { s += poly(4, 3, w - 4, d - 1, 'deco'); s += poly(8, 10, 42, d - 10, 'deco'); if (it.trundle) s += poly(8, d - 1, w - 8, d + 6, 'deco'); }
+  if (it.type === 'loftbed') { s += poly(8, 4, w - 4, d - 8, 'deco'); s += poly(10, 10, 45, d - 14, 'deco'); s += poly(w - 50, d - 4, w - 8, d + 10, 'deco'); }
+  if (it.type === 'bed') { s += poly(4, 8, w - 4, d - 3, 'deco'); const pw = w >= 130 ? (w - 24) / 2 : w - 20; for (let i = 0; i < (w >= 130 ? 2 : 1); i++) s += poly(10 + i * (pw + 4), 12, 10 + i * (pw + 4) + pw, 45, 'deco'); s += line(3, 60, w - 3, 60, 'deco'); }
+  if (it.type === 'wardrobe' && it.slide) { s += line(2, d - 3, w - 2, d - 3, 'deco'); s += line(2, d - 5.5, w - 2, d - 5.5, 'deco'); }
+  else if (it.type === 'wardrobe') { s += line(4, d / 2, w - 4, d / 2, 'deco'); const n = wardrobeSections(it); for (let i = 1; i < n; i++) s += line(i * w / n, 0, i * w / n, d, 'deco'); for (let i = 0; i < n; i++) s += line((i + .5) * w / n, d - 4, (i + .5) * w / n, d, 'deco'); }
+  if (it.type === 'shelf') { const c = it.cols || Math.max(1, Math.round(w / 38)); for (let i = 1; i < c; i++) s += line(i * w / c, 0, i * w / c, d, 'deco'); }
+  if (it.type === 'chair') s += poly(8, 2, w - 8, 9, 'deco');
+  if (it.type === 'radiator') for (let u = 6; u < w; u += 6) s += line(u, 1, u, d - 1, 'deco');
+  if (!isObs && it.type !== 'rug' && it.type !== 'beam') s += line(0, d, w, d, 'front');
+  const [cx, cy] = loc(it, w / 2, d / 2), vert = f.w < 70 && f.d > f.w;
+  const fs = Math.max(6, Math.min(10, (vert ? f.d : f.w) / 9));
+  const tf = vert ? ` transform="rotate(-90 ${cx} ${Y(cy)})"` : '';
+  s += `<text x="${cx}" y="${Y(cy) - 1}" text-anchor="middle" style="font-size:${fs}px"${tf}>${esc(it.name)}</text>`;
+  s += `<text class="small" x="${cx}" y="${Y(cy) + fs * .9}" text-anchor="middle" style="font-size:${fs * .75}px"${tf}>${it.w}×${it.d}×${it.h}${it.z > 0 ? ' @' + it.z : ''}${it.type === 'loftbed' ? ' · ' + tr('base {n}', { n: it.dh ?? 125 }) : ''}${it.type === 'cabinbed' && it.trundle ? ' · ' + tr('trundle') : ''}${it.slopeFit ? ' · ' + tr('slope-fit') : ''}</text>`;
+  return s + '</g>';
+}
+
+// dragging
+let drag = null;
+function svgPt(e) { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const q = p.matrixTransform(svg.getScreenCTM().inverse()); return { x: q.x, y: R().D - q.y }; }
+function snapAxis(v, size, lim, others, step, magnet) {
+  if (!magnet) return Math.round(v / step) * step;
+  let best = null, bd = 7;
+  const cand = [0, lim - size];
+  for (const [a, b] of others) cand.push(a - size, b, a, b - size);
+  for (const c of cand) { const dd = Math.abs(c - v); if (dd < bd) { bd = dd; best = c; } }
+  return best ?? Math.round(v / step) * step;
+}
+svg.addEventListener('pointerdown', e => {
+  const g = e.target.closest('[data-id]');
+  if (!g) { select(null); return; }
+  const id = g.dataset.id, [kind, it] = find(id);
+  select(id);
+  if (kind !== 'furniture' && kind !== 'obstacles') return;
+  const p = svgPt(e), f0 = fp(it);
+  drag = { id, dx: p.x - f0.x, dy: p.y - f0.y, prev: snap(), moved: false };
+  svg.setPointerCapture(e.pointerId); e.preventDefault();
+});
+svg.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const [, it] = find(drag.id); if (!it) return;
+  const p = svgPt(e), f = fp(it), g = R(), step = e.shiftKey ? 1 : 5, mag = !e.altKey && !e.shiftKey;
+  const others = [...state.model.furniture, ...state.model.obstacles].filter(o => o !== it && o.type !== 'rug').map(box);
+  const nx = snapAxis(p.x - drag.dx, f.w, g.L, others.map(b => [b.x0, b.x1]), step, mag);
+  const ny = snapAxis(p.y - drag.dy, f.d, g.D, others.map(b => [b.y0, b.y1]), step, mag);
+  if (nx !== f.x || ny !== f.y) { moveBy(it, nx - f.x, ny - f.y); drag.moved = true; problems = check(); renderPlan(); build3D(); renderList(); renderProblems(); renderInspector(); }
+});
+const endDrag = () => { if (drag?.moved) { pushUndo(drag.prev); changed(); } drag = null; };
+svg.addEventListener('pointerup', endDrag);
+svg.addEventListener('pointercancel', endDrag);
+
+// ---------------------------------------------------------------- 3D
+const view = $('#view');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+view.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xeef1f5);
+const camera = new THREE.PerspectiveCamera(50, 1, 1, 20000);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0xb0a898, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(-300, 600, 400); scene.add(sun);
+const roomG = new THREE.Group(), itemsG = new THREE.Group(); scene.add(roomG, itemsG);
+const V = (x, y, z) => new THREE.Vector3(x, z, -y);
+const mats = {};
+const mat = (c, extra = {}) => { const k = c + JSON.stringify(extra); return mats[k] ??= new THREE.MeshStandardMaterial({ color: c, roughness: .85, ...extra }); };
+const edgeMat = new THREE.LineBasicMaterial({ color: 0x333333, transparent: true, opacity: .35 });
+const walls3D = [];
+
+function poly3(pts, color, extra) {
+  const g = new THREE.BufferGeometry(), pos = [];
+  for (let i = 1; i < pts.length - 1; i++) for (const p of [pts[0], pts[i], pts[i + 1]]) pos.push(p.x, p.y, p.z);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, mat(color, { side: THREE.DoubleSide, ...extra }));
+  m.add(new THREE.LineSegments(new THREE.EdgesGeometry(g), edgeMat));
+  return m;
+}
+function boxR(x0, x1, y0, y1, z0, z1, color, edges = true, extra) {
+  const g = new THREE.BoxGeometry(x1 - x0, z1 - z0, y1 - y0);
+  const m = new THREE.Mesh(g, mat(color, extra)); m.position.copy(V((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2));
+  if (edges) m.add(new THREE.LineSegments(new THREE.EdgesGeometry(g), edgeMat));
+  return m;
+}
+function build3DRoom() {
+  roomG.clear(); walls3D.length = 0;
+  const m = state.model, g = R(), { L, D, H, k } = g, ys = Math.min(g.ys, D), zt = g.ceil(ys);
+  const wall = (mesh, n, key) => { mesh.userData = { n: new THREE.Vector3(n[0], n[2], -n[1]), c: new THREE.Vector3(), key }; new THREE.Box3().setFromObject(mesh).getCenter(mesh.userData.c); walls3D.push(mesh); roomG.add(mesh); return mesh; };
+  roomG.add(poly3([V(0, 0, 0), V(L, 0, 0), V(L, D, 0), V(0, D, 0)], '#c8a97e'));
+  const wc = '#f1ede6';
+  if (k > 0) wall(poly3([V(0, 0, 0), V(L, 0, 0), V(L, 0, k), V(0, 0, k)], wc), [0, -1, 0], 'S');
+  const sa = Math.atan(g.t);
+  if (ys > 0) wall(poly3([V(0, 0, k), V(L, 0, k), V(L, ys, zt), V(0, ys, zt)], '#ece6dc'), [0, -Math.sin(sa), Math.cos(sa)], 'slope');
+  if (ys < D) wall(poly3([V(0, ys, H), V(L, ys, H), V(L, D, H), V(0, D, H)], '#f6f4f0'), [0, 0, 1], 'C');
+  const zD = g.ceil(D);
+  wall(poly3([V(0, D, 0), V(L, D, 0), V(L, D, zD), V(0, D, zD)], wc), [0, 1, 0], 'N');
+  const sidePts = (x, a, b) => { const p = [V(x, a, 0), V(x, b, 0), V(x, b, g.ceil(b))]; if (ys > a && ys < b) p.push(V(x, ys, g.ceil(ys))); p.push(V(x, a, g.ceil(a))); return p; };
+  const niches = m.room.niches || [];
+  for (const [x, nx, key] of [[0, -1, 'W'], [L, 1, 'E']]) {
+    const cuts = niches.filter(n => n.wall === key).map(n => [n.offset, n.offset + n.length]).sort((a, b) => a[0] - b[0]);
+    let a = 0; for (const [c0, c1] of [...cuts, [D, D]]) { if (c0 > a + .1) wall(poly3(sidePts(x, a, c0), wc), [nx, 0, 0], key); a = Math.max(a, c1); }
+  }
+  for (const n of niches) { // niche: floor, back and side walls, ceiling
+    if (n.wall !== 'W' && n.wall !== 'E') continue;
+    const x0 = n.wall === 'W' ? -n.depth : L, x1 = n.wall === 'W' ? 0 : L + n.depth, xb = n.wall === 'W' ? x0 : x1, a = n.offset, b = n.offset + n.length;
+    roomG.add(poly3([V(x0, a, 0), V(x1, a, 0), V(x1, b, 0), V(x0, b, 0)], '#c8a97e'));
+    wall(poly3(sidePts(xb, a, b), wc), [n.wall === 'W' ? -1 : 1, 0, 0], n.wall);
+    wall(poly3([V(x0, a, 0), V(x1, a, 0), V(x1, a, g.ceil(a)), V(x0, a, g.ceil(a))], wc), [0, -1, 0], n.wall + 'n0');
+    wall(poly3([V(x0, b, 0), V(x1, b, 0), V(x1, b, g.ceil(b)), V(x0, b, g.ceil(b))], wc), [0, 1, 0], n.wall + 'n1');
+    wall(poly3([V(x0, a, g.ceil(a)), V(x1, a, g.ceil(a)), V(x1, b, g.ceil(b)), V(x0, b, g.ceil(b))], '#f6f4f0'), [0, 0, 1], 'C');
+  }
+  for (const o of m.openings) {
+    if (o.type === 'roofWindow') {
+      const y0 = g.yAt(o.zBottom), y1 = g.yAt(o.zTop), off = .6, dy = Math.sin(sa) * off, dz = -Math.cos(sa) * off;
+      const q = poly3([V(o.offset, y0 + dy, o.zBottom + dz), V(o.offset + o.width, y0 + dy, o.zBottom + dz), V(o.offset + o.width, y1 + dy, o.zTop + dz), V(o.offset, y1 + dy, o.zTop + dz)], '#9fd0f0', { emissive: 0x4a90c0, emissiveIntensity: .5 });
+      q.userData.key = 'slope'; q.userData.id = o.id; roomG.add(q); walls3D.push(Object.assign(q, { userData: { ...q.userData, follow: 'slope' } }));
+    } else {
+      const fr0 = wallFrame(o.wall), fr = { ...fr0, o: wp(fr0, 0, -(o.inset || 0)) }, rc = rectOf([wp(fr, o.offset, 0), wp(fr, o.offset + o.width, o.type === 'door' ? 3 : 1)]);
+      const b = o.type === 'door' ? boxR(rc.x0, rc.x1, rc.y0, rc.y1, 0, o.height || 197, '#a07850') : boxR(rc.x0, rc.x1, rc.y0, rc.y1, o.zBottom, o.zTop, '#9fd0f0', true, { emissive: 0x4a90c0, emissiveIntensity: .5 });
+      b.userData = { follow: o.wall, id: o.id }; roomG.add(b); walls3D.push(b);
+    }
+  }
+}
+function strutMesh(it) {
+  const grp = new THREE.Group(), a = V(it.x, it.y, it.z), b = V(it.x2, it.y2, it.z2), dir = b.clone().sub(a), len = dir.length(); dir.normalize();
+  let side = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)); if (side.lengthSq() < 1e-6) side.set(1, 0, 0); side.normalize();
+  const up = new THREE.Vector3().crossVectors(side, dir).normalize();
+  const g = new THREE.BoxGeometry(it.w || 14, len, it.d || 14), mesh = new THREE.Mesh(g, mat(it.color || '#8b5a2b'));
+  mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(g), edgeMat));
+  mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(side, dir, up)); mesh.position.copy(a.clone().add(b).multiplyScalar(.5));
+  grp.add(mesh); grp.userData.id = it.id; return grp;
+}
+function fixtureMesh(fx) {
+  const grp = new THREE.Group(), [x, y] = fixturePos(fx), g = R();
+  if (fx.type === 'light') {
+    const z = g.ceil(y), m = new THREE.Mesh(new THREE.CylinderGeometry(18, 18, 4, 24), mat('#fff6c2', { emissive: 0xfff2a0, emissiveIntensity: .8 }));
+    m.position.copy(V(x, y, z - 2)); grp.add(m);
+  } else {
+    const fr = wallFrame(fx.wall), n = fr.n, z = fx.z ?? 30, sw = 8, t = 1.5;
+    const [ax, ay] = [Math.abs(fr.a[0]) * sw + Math.abs(n[0]) * t, Math.abs(fr.a[1]) * sw + Math.abs(n[1]) * t];
+    const bx = boxR(x - ax / 2 + n[0] * t / 2, x + ax / 2 + n[0] * t / 2, y - ay / 2 + n[1] * t / 2, y + ay / 2 + n[1] * t / 2, z - sw / 2, z + sw / 2, fx.type === 'switch' ? '#f5f5f5' : '#ffffff');
+    grp.add(bx); const dot = boxR(x - 1.5 + n[0] * t, x + 1.5 + n[0] * t, y - 1.5 + n[1] * t, y + 1.5 + n[1] * t, z - 1.5, z + 1.5, '#c2410c', false); grp.add(dot);
+  }
+  grp.userData.id = fx.id; return grp;
+}
+// top edge height of a slope-fitted wardrobe at (u, v) – local coordinates
+const PANEL = 1.8;
+const wardrobeSections = it => it.sections || Math.max(1, Math.round(it.w / 90));
+const wardrobeInner = it => { const n = wardrobeSections(it); return (it.w - (n + 1) * PANEL) / n; };
+// wardrobe front: sections with double doors, drawers at the bottom; top(u) = top edge height
+function wardrobeFront(it, B, top) {
+  const { w, d } = it, X = w / 2, Yd = d / 2, n = wardrobeSections(it), nd = it.drawers || 0, dh = it.drawerH || 22;
+  B(-X + 1, X - 1, Yd - 1, Yd + .2, 0, 8, '#bbb', false);
+  if (it.slide) { // sliding doors: panels on two rails, slightly overlapping
+    const np = it.panels || Math.max(2, Math.round(w / 90)), pw = w / np, ov = 2, c2 = it.doorColor || '#e2ddd3';
+    B(-X, X, Yd - 6, Yd, top(w / 2) - 6, top(w / 2), '#bbb', false); // top rail
+    for (let i = 0; i < np; i++) {
+      const x0 = -X + i * pw - (i ? ov : 0), x1 = -X + (i + 1) * pw + (i < np - 1 ? ov : 0), y0 = i % 2 ? Yd - 5 : Yd - 2.6;
+      B(x0, x1, y0, y0 + 2, 8, top(w / 2) - 6, c2);
+      const gx = i % 2 ? x0 + 3 : x1 - 3; B(gx - .8, gx + .8, y0 + 2, y0 + 3, 70, 150, '#888', false);
+    }
+    return;
+  }
+  for (let i = 0; i < n; i++) {
+    const u0 = i * w / n, u1 = (i + 1) * w / n, uc = (u0 + u1) / 2, tmin = Math.min(top(u0), top(u1)), x0 = -X + u0, x1 = -X + u1, xc = -X + uc;
+    if (i > 0) B(x0 - .7, x0 + .7, Yd, Yd + .6, 8, top(u0) - 1, '#444', false);
+    let z = 8;
+    for (let j = 0; j < nd && z + dh <= tmin - 25; j++) { z += dh; B(x0 + 1, x1 - 1, Yd, Yd + .4, z - .4, z + .4, '#555', false); B(xc - 8, xc + 8, Yd, Yd + 2, z - dh / 2 - .8, z - dh / 2 + .8, '#888', false); }
+    const tc = top(uc); if (tc - z < 20) continue;
+    B(xc - .4, xc + .4, Yd, Yd + .4, z + 1, tc - 1, '#555', false); // gap between the leaves
+    // leaf hinged on the low side of the slope: straight top edge + a triangular door above it, hinged on the higher side
+    for (const [uh, uf] of [[u0, uc], [u1, uc]]) {
+      const zt = lowWingTop(top, uh, uf); if (zt == null || zt - z < 20) continue;
+      const a = -X + Math.min(uh, uf), b = -X + Math.max(uh, uf), m = (a + b) / 2;
+      B(a + 1, b - 1, Yd, Yd + .4, zt - .4, zt + .4, '#555', false);
+      const um = (uh + uf) / 2, zm = zt + (top(um) - zt) / 2; if (top(um) - zt > 8) B(m - 4, m + 4, Yd, Yd + 2, zm - .8, zm + .8, '#888', false);
+    }
+    const hz = Math.min(z + (tmin - z) * .45, 115), hl = Math.min(20, (tmin - z) * .3);
+    B(xc - 4, xc - 2.5, Yd, Yd + 2, hz, hz + hl, '#888', false); B(xc + 2.5, xc + 4, Yd, Yd + 2, hz, hz + hl, '#888', false);
+  }
+}
+// straight top edge of a leaf whose hinge is on the lower side of a sloped top (otherwise null)
+const WING_GAP = 2;
+function lowWingTop(top, uh, uf) { const th = top(uh), tf = top(uf); return tf > th + 1 ? th - WING_GAP : null; }
+function wardrobeLowWings(it) {
+  if (!it.slopeFit || it.slide || ((it.rot || 0) % 180 + 180) % 180 === 0) return [];
+  const n = wardrobeSections(it), w = it.w, top = u => slopeTop(it, u, it.d), out = [];
+  for (let i = 0; i < n; i++) { const u0 = i * w / n, u1 = (i + 1) * w / n, uc = (u0 + u1) / 2;
+    for (const [uh, uf] of [[u0, uc], [u1, uc]]) { const zt = lowWingTop(top, uh, uf); if (zt != null) out.push({ sec: i + 1, zt: Math.round(zt), zTop: Math.round(top(uf)) }); } }
+  return out;
+}
+function slopeTop(it, u, v) { const [, y] = loc(it, u, v); return Math.min(it.h, R().ceil(y) - (it.slopeGap ?? 2)); }
+function slopedWardrobe(it, grp, B) {
+  const { w, d, h } = it, X = w / 2, Yd = d / 2, c = it.color || '#cccccc', r = ((it.rot || 0) % 360 + 360) % 360, alongU = r % 180 !== 0;
+  const len = alongU ? w : d, top = s => alongU ? slopeTop(it, s, d) : slopeTop(it, w / 2, s);
+  const ss = []; for (let s = 0; s < len; s += 5) ss.push(s); ss.push(len);
+  const shape = new THREE.Shape();
+  if (alongU) { shape.moveTo(-X, 0); shape.lineTo(X, 0); for (const s of [...ss].reverse()) shape.lineTo(s - X, top(s)); }
+  else { shape.moveTo(-Yd, 0); shape.lineTo(Yd, 0); for (const s of ss) shape.lineTo(Yd - s, top(s)); } // shape x = −(v − Yd)
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: alongU ? d : w, bevelEnabled: false });
+  if (alongU) geo.translate(0, 0, -Yd); else { geo.rotateY(-Math.PI / 2); geo.translate(X, 0, 0); }
+  const mesh = new THREE.Mesh(geo, mat(c)); mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 20), edgeMat)); grp.add(mesh);
+  B(-X + 1, X - 1, Yd - 1, Yd + .2, 0, 8, '#bbb', false);
+  if (!alongU) return;
+  wardrobeFront(it, B, top);
+}
+function cornerMesh(it) {
+  const grp = new THREE.Group(), p = cornerPoly(it), cx = it.x + it.w / 2, cy = it.y + it.d / 2, h = it.h;
+  const sh = new THREE.Shape(p.map(([x, y]) => new THREE.Vector2(x - cx, y - cy)));
+  const geo = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false }); geo.rotateX(-Math.PI / 2);
+  const m = new THREE.Mesh(geo, mat(it.color || '#ece8e1')); m.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), edgeMat)); grp.add(m);
+  // front: gap between leaves, handles, plinth
+  const [a, b] = [p[3], p[4]], cxp = p.reduce((s, q) => s + q[0], 0) / 5, cyp = p.reduce((s, q) => s + q[1], 0) / 5, n0 = [b[1] - a[1], -(b[0] - a[0])], sg = Math.sign(n0[0] * ((a[0] + b[0]) / 2 - cxp) + n0[1] * ((a[1] + b[1]) / 2 - cyp)) || 1, n = [n0[0] * sg, n0[1] * sg], nl = Math.hypot(...n), nx = n[0] / nl, ny = n[1] / nl;
+  const out = (x, y, z, o = .4) => V(x - cx + nx * o, y - cy + ny * o, z);
+  const L = (pts, col = 0x555555) => grp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: col })));
+  const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, tx = (b[0] - a[0]) / Math.hypot(b[0] - a[0], b[1] - a[1]), ty = (b[1] - a[1]) / Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const z0 = 8 + (it.drawers || 0) * (it.drawerH || 22);
+  L([out(a[0], a[1], 8), out(b[0], b[1], 8)]); L([out(mx, my, z0 + 1), out(mx, my, h - 1)]);
+  for (let j = 1; j <= (it.drawers || 0); j++) { const z = 8 + j * (it.drawerH || 22); L([out(a[0], a[1], z), out(b[0], b[1], z)]); L([out(mx - tx * 8, my - ty * 8, z - 11, 1.5), out(mx + tx * 8, my + ty * 8, z - 11, 1.5)], 0x777777); }
+  for (const sgn of [-1, 1]) L([out(mx + sgn * tx * 3.5, my + sgn * ty * 3.5, Math.min(h * .45, 115), 1.5), out(mx + sgn * tx * 3.5, my + sgn * ty * 3.5, Math.min(h * .45, 115) + 20, 1.5)], 0x777777);
+  return grp;
+}
+function itemMesh(it) {
+  if (it.type === 'strut') return strutMesh(it);
+  if (it.type === 'cornerwardrobe') { const g = cornerMesh(it), f = fp(it); g.position.copy(V(f.x + f.w / 2, f.y + f.d / 2, it.z || 0)); g.userData.id = it.id; return g; }
+  const grp = new THREE.Group(), { w, d, h } = it, c = it.color || '#cccccc';
+  const B = (x0, x1, y0, y1, z0, z1, col = c, e = true) => grp.add(boxR(x0, x1, y0, y1, z0, z1, col, e));
+  const X = w / 2, Yd = d / 2;
+  switch (it.type) {
+    case 'bed': {
+      const mh = it.mh || 50, hb = 6;
+      B(-X, X, -Yd, -Yd + hb, 0, h); B(-X, X, -Yd + hb, Yd, 8, mh - 18); B(-X + 3, X - 3, -Yd + hb + 1, Yd - 3, mh - 18, mh, '#f4f1ea');
+      const n = w >= 130 ? 2 : 1, pw = (w - 20 - (n - 1) * 6) / n;
+      for (let i = 0; i < n; i++) B(-X + 10 + i * (pw + 6), -X + 10 + i * (pw + 6) + pw, -Yd + hb + 5, -Yd + hb + 42, mh, mh + 10, '#ffffff');
+      B(-X + 2, X - 2, -Yd + hb + 55, Yd - 2, mh, mh + 4, '#6c8ebf'); break;
+    }
+    case 'stairs': {
+      const n = it.steps || 4;
+      for (let i = 0; i < n; i++) {
+        const v1 = d * (n - i) / n, z0 = i * h / n, z1 = (i + 1) * h / n;
+        B(-X, X, -Yd, -Yd + v1, z0, z1);
+        B(-X + 2, X - 2, -Yd + v1, -Yd + v1 + .4, z0 + 2, z0 + 2.6, '#555', false);
+        B(-6, 6, -Yd + v1, -Yd + v1 + 1.5, (z0 + z1) / 2 - 1, (z0 + z1) / 2 + 1, '#888', false);
+      }
+      break;
+    }
+    case 'cabinbed': {
+      const mh = it.mh ?? 50, base = mh - 18, n = it.drawers || 1;
+      B(-X, X, -Yd, Yd, 0, base); B(-X, -X + 4, -Yd, Yd, 0, h); B(X - 4, X, -Yd, Yd, 0, Math.max(base, h - 15)); B(-X + 4, X - 4, -Yd, -Yd + 3, base, mh + 12);
+      B(-X + 4, X - 4, -Yd + 3, Yd - 1, base, mh, '#f4f1ea');
+      B(-X + 8, -X + 44, -Yd + 10, Yd - 10, mh, mh + 10, '#ffffff'); B(-X + 52, X - 6, -Yd + 4, Yd - 3, mh, mh + 4, '#6c8ebf');
+      const fx0 = -X + 6, fx1 = X - 6;
+      if (it.trundle) { B(fx0, fx1, Yd, Yd + .4, 3, 4, '#555', false); B(fx0, fx1, Yd, Yd + .4, Math.min(base, 30) - 1, Math.min(base, 30), '#555', false); B(-8, 8, Yd, Yd + 2, 13, 16, '#888', false); }
+      const z0 = it.trundle ? Math.min(base, 30) + 2 : 3;
+      if (base - z0 > 12) for (let i = 0; i < n; i++) { const a = fx0 + i * (fx1 - fx0) / n, b = a + (fx1 - fx0) / n; B(a + 1, b - 1, Yd, Yd + .4, z0, z0 + .8, '#555', false); B(a + 1, b - 1, Yd, Yd + .4, base - 2, base - 1.2, '#555', false); B((a + b) / 2 - 7, (a + b) / 2 + 7, Yd, Yd + 2, (z0 + base) / 2 - 1.5, (z0 + base) / 2 + 1.5, '#888', false); }
+      break;
+    }
+    case 'loftbed': {
+      const dh = it.dh ?? 125, p = 7, mt = dh + 15, top = h;
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) B(sx > 0 ? X - p : -X, sx > 0 ? X : -X + p, sy > 0 ? Yd - p : -Yd, sy > 0 ? Yd : -Yd + p, 0, top);
+      B(-X + p, X - p, -Yd, -Yd + 3, dh - 12, dh); B(-X + p, X - p, Yd - 3, Yd, dh - 12, dh); B(-X, -X + p, -Yd + p, Yd - p, dh - 12, dh); B(X - p, X, -Yd + p, Yd - p, dh - 12, dh);
+      B(-X + p, X - p, -Yd + 3, Yd - 3, dh - 3, dh, '#d9c09a');
+      B(-X + p + 1, X - p - 1, -Yd + 4, Yd - 4, dh, mt, '#f4f1ea');
+      B(-X + p + 4, -X + p + 40, -Yd + 10, Yd - 10, mt, mt + 10, '#ffffff');
+      B(-X + p + 50, X - p - 2, -Yd + 5, Yd - 5, mt, mt + 4, '#6c8ebf');
+      const rz0 = mt + 2, rz1 = top - 2;
+      B(-X + p, X - p, -Yd, -Yd + 2.5, rz0, rz1); B(-X, -X + 2.5, -Yd + p, Yd - p, rz0, rz1); B(X - 2.5, X, -Yd + p, Yd - p, rz0, rz1);
+      const lw = 42, lx1 = X - p - 4, lx0 = lx1 - lw;
+      B(-X + p, lx0, Yd - 2.5, Yd, rz0, rz1);
+      for (const lx of [lx0, lx1 - 4]) B(lx, lx + 4, Yd, Yd + 5, 0, top);
+      for (let z = 25; z < mt; z += 28) B(lx0 + 4, lx1 - 4, Yd + 1, Yd + 4, z - 1.5, z + 1.5, '#a8875f', false);
+      break;
+    }
+    case 'wardrobe': {
+      if (it.slopeFit) { slopedWardrobe(it, grp, B); break; }
+      B(-X, X, -Yd, Yd, 0, h); wardrobeFront(it, B, () => h);
+      break;
+    }
+    case 'desk': {
+      B(-X, X, -Yd, Yd, h - 3, h);
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) B(sx * X - (sx > 0 ? 6 : -1) - (sx > 0 ? 0 : 0), sx * X - (sx > 0 ? 1 : -6), sy * Yd - (sy > 0 ? 6 : -1), sy * Yd - (sy > 0 ? 1 : -6), 0, h - 3, '#555');
+      break;
+    }
+    case 'chair': {
+      B(-X + 6, X - 6, -Yd + 6, Yd - 6, 42, 48); B(-X + 8, X - 8, -Yd + 3, -Yd + 8, 52, h);
+      B(-2.5, 2.5, -2.5, 2.5, 8, 42, '#333'); B(-X + 6, X - 6, -2, 2, 0, 8, '#333'); B(-2, 2, -Yd + 6, Yd - 6, 0, 8, '#333'); break;
+    }
+    case 'shelf': {
+      const t = 3.5, ti = 1.6, cols = it.cols || Math.max(1, Math.round(w / 38)), rows = it.rows || Math.max(1, Math.round(h / 38));
+      B(-X, -X + t, -Yd, Yd, 0, h); B(X - t, X, -Yd, Yd, 0, h); B(-X + t, X - t, -Yd, Yd, h - t, h); B(-X + t, X - t, -Yd, Yd, 0, t);
+      for (let i = 1; i < cols; i++) { const x = -X + t + i * (w - 2 * t) / cols; B(x - ti / 2, x + ti / 2, -Yd, Yd, t, h - t); }
+      for (let j = 1; j < rows; j++) { const z = t + j * (h - 2 * t) / rows; B(-X + t, X - t, -Yd, Yd, z - ti / 2, z + ti / 2); }
+      B(-X + t, X - t, -Yd, -Yd + .8, t, h - t, it.back ? c : '#d9d4cc', false); break;
+    }
+    case 'drawers': {
+      B(-X, X, -Yd, Yd, 0, h); const n = it.drawers || Math.max(1, Math.round(h / 22)), base = 6;
+      for (let i = 1; i < n; i++) { const z = base + i * (h - base) / n; B(-X + 1, X - 1, Yd, Yd + .3, z - .4, z + .4, '#555', false); }
+      for (let i = 0; i < n; i++) { const z = base + (i + .5) * (h - base) / n; B(-6, 6, Yd, Yd + 1.5, z - .8, z + .8, '#888', false); }
+      break;
+    }
+    case 'rug': B(-X, X, -Yd, Yd, 0, 1, c, false); break;
+    case 'beam': case 'post': B(-X, X, -Yd, Yd, 0, h, it.color || '#8b5a2b'); break;
+    case 'radiator': { B(-X, X, -Yd, Yd, 0, h, it.color || '#e3e6ea'); for (let x = -X + 6; x < X; x += 6) B(x - .3, x + .3, Yd, Yd + .2, 2, h - 2, '#aaa', false); break; }
+    default: B(-X, X, -Yd, Yd, 0, h);
+  }
+  const f = fp(it);
+  grp.position.copy(V(f.x + f.w / 2, f.y + f.d / 2, it.z || 0));
+  grp.rotation.y = f.r * Math.PI / 180;
+  grp.userData.id = it.id;
+  return grp;
+}
+function label(text, color) {
+  const cv = document.createElement('canvas'), ctx = cv.getContext('2d'), fs = 40;
+  ctx.font = `600 ${fs}px system-ui, sans-serif`; const tw = ctx.measureText(text).width;
+  cv.width = tw + 24; cv.height = fs + 18;
+  ctx.font = `600 ${fs}px system-ui, sans-serif`; ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.fillStyle = color; ctx.textBaseline = 'middle'; ctx.fillText(text, 12, cv.height / 2 + 2);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false }));
+  sp.scale.set(cv.width / 4.5, cv.height / 4.5, 1); sp.renderOrder = 10; return sp;
+}
+function build3D() {
+  itemsG.traverse(o => { if (o.material?.map) { o.material.map.dispose(); o.material.dispose(); } });
+  itemsG.clear();
+  for (const it of [...state.model.obstacles, ...state.model.furniture]) {
+    const g = itemMesh(it); itemsG.add(g);
+    const st = problems.st[it.id], selected = state.sel === it.id;
+    if ((st && st !== 'note') || selected) { const bh = new THREE.Box3Helper(new THREE.Box3().setFromObject(g), selected ? 0x2563eb : st === 'err' ? 0xdc2626 : 0xd97706); itemsG.add(bh); }
+    if (state.labels && it.type !== 'rug') { const b = box(it), sp = label(it.name, st === 'err' ? '#dc2626' : '#1f2933'); sp.position.copy(V((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, it.type === 'strut' ? (b.z0 + b.z1) / 2 : b.z1 + 12)); itemsG.add(sp); }
+  }
+  for (const fx of state.model.fixtures || []) { const g = fixtureMesh(fx); itemsG.add(g); if (state.sel === fx.id) itemsG.add(new THREE.Box3Helper(new THREE.Box3().setFromObject(g).expandByScalar(4), 0x2563eb)); }
+}
+function setView(kind) {
+  const { L, D, H } = R();
+  const tgt = V(L / 2, D / 2, H * .35);
+  const p = { iso: V(L * 2.1, D * 1.95, H * 3.1), slope: V(L * .55, D * 2.2, H * 1.1), top: V(L / 2, D / 2 + 1, Math.max(L, D) * 2.2), door: null }[kind];
+  if (kind === 'slope') { camera.position.copy(V(L * .12, D - 25, 165)); controls.target.copy(V(L * .6, 0, 90)); controls.update(); return; }
+  if (kind === 'door') {
+    const dr = state.model.openings.find(o => o.type === 'door');
+    if (dr) { const fr = wallFrame(dr.wall), a = wp(fr, dr.offset + dr.width / 2, 25), b = wp(fr, dr.offset + dr.width / 2, 200); camera.position.copy(V(a[0], a[1], 150)); controls.target.copy(V(L * .6, D * .35, 100)); }
+    else { camera.position.copy(V(L / 2, D - 20, 150)); controls.target.copy(V(L / 2, 0, 100)); }
+  } else { camera.position.copy(p); controls.target.copy(kind === 'top' ? V(L / 2, D / 2, 0) : tgt); }
+  controls.update();
+}
+function resize3D() { const r = view.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / Math.max(1, r.height); camera.updateProjectionMatrix(); }
+new ResizeObserver(resize3D).observe(view);
+const visKeys = {};
+renderer.setAnimationLoop(() => {
+  controls.update();
+  for (const w of walls3D) if (w.userData.n) { visKeys[w.userData.key] = w.userData.n.dot(camera.position.clone().sub(w.userData.c)) < 0; w.visible = visKeys[w.userData.key]; }
+  for (const w of walls3D) if (w.userData.follow) w.visible = visKeys[w.userData.follow === 'slope' ? 'slope' : w.userData.follow] ?? true;
+  renderer.render(scene, camera);
+});
+// click to select in 3D
+let downAt = null;
+renderer.domElement.addEventListener('pointerdown', e => downAt = [e.clientX, e.clientY]);
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4) return;
+  const r = renderer.domElement.getBoundingClientRect(), ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), camera);
+  const hit = ray.intersectObjects(itemsG.children.filter(o => o.isGroup), true).find(h => h.object.isMesh);
+  let o = hit?.object; while (o && !o.userData.id) o = o.parent;
+  select(o?.userData.id ?? null);
+});
+document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => setView(b.dataset.view));
+$('#cLabels').onchange = e => { state.labels = e.target.checked; build3D(); };
+$('#bShot').onclick = () => { const a = document.createElement('a'); a.href = renderer.domElement.toDataURL('image/png'); a.download = state.file.replace(/\.json$/, '') + '-3d.png'; a.click(); };
+
+// ---------------------------------------------------------------- panel
+function select(id) { state.sel = id; renderAll(); }
+function renderList() {
+  const m = state.model, row = (id, name, extra = '') => `<div data-id="${esc(id)}" class="${state.sel === id ? 'sel' : ''}"><span class="dot ${problems.st[id] || (id === '@room' ? '' : 'ok')}"></span>${esc(name)}<small>${extra}</small></div>`;
+  let s = row('@room', tr('Room'), `${m.room.length}×${m.room.depth}`);
+  for (const o of m.openings) s += row(o.id, o.name, tr(o.type === 'door' ? 'door' : 'window'));
+  for (const o of m.obstacles) s += row(o.id, o.name, OBS_TYPES[o.type] || o.type);
+  for (const o of m.furniture) s += row(o.id, o.name, `${o.w}×${o.d}`);
+  for (const o of m.fixtures || []) s += row(o.id, o.name || FIX_TYPES[o.type], FIX_TYPES[o.type] || o.type);
+  $('#list').innerHTML = s;
+}
+$('#list').onclick = e => { const d = e.target.closest('[data-id]'); if (d) select(d.dataset.id); };
+
+const NUM = { x: 'x', y: 'y', z: 'z (height)', w: 'width', d: 'depth', h: 'height', clear: 'clearance', mh: 'mattress h.', cols: 'columns', rows: 'rows', drawers: 'drawers' };
+for (const k in NUM) NUM[k] = tr(NUM[k]);
+function field(key, label, val, type = 'number', opts) {
+  if (type === 'select') return `<label>${label}</label><select data-k="${key}">${Object.entries(opts).map(([k, v]) => `<option value="${k}"${String(val) === k ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`;
+  return `<label>${label}</label><input data-k="${key}" type="${type}" value="${esc(val ?? '')}"${type === 'number' ? ' step="1"' : ''}>`;
+}
+function renderInspector() {
+  const [kind, it] = find(state.sel), el = $('#insp');
+  if (document.activeElement && el.contains(document.activeElement) && renderInspector.lastSel === state.sel) { // do not overwrite the field being edited
+    el.querySelectorAll('input[data-k]').forEach(i => { if (i !== document.activeElement && it && it[i.dataset.k] !== undefined && i.type !== 'color') i.value = it[i.dataset.k]; });
+    return;
+  }
+  renderInspector.lastSel = state.sel;
+  if (!it) { $('#inspTitle').textContent = tr('Properties'); el.innerHTML = `<div class="info">${tr('Click an item in the list, the floor plan or the 3D view.')}</div>`; return; }
+  let s = '';
+  if (kind === 'room') {
+    $('#inspTitle').textContent = tr('Room');
+    const g = R();
+    s += field('length', tr('length (x)'), it.length) + field('depth', tr('depth (y)'), it.depth) + field('height', tr('ceiling height'), it.height);
+    s += field('slope.kneeHeight', tr('knee wall'), it.slope.kneeHeight) + field('slope.run', tr('slope run (horizontal)'), it.slope.run ?? '') + field('slope.angle', tr('angle (if no run)'), it.slope.angle) + field('wallThickness', tr('wall thickness (drawing)'), it.wallThickness);
+    s += `<div class="info">${tr('The slope rises from wall S (y = 0) and ends {ys} cm from it (pitch {deg}°). Height 190 cm is {y190} cm from the knee wall.', { ys: Math.round(g.ys), deg: Math.round(Math.atan(g.t) * 180 / Math.PI), y190: Math.round(g.yAt(190)) })}${(it.niches || []).map(n => '<br>' + tr('Niche in wall {wall}: from {offset} cm, length {length}, depth {depth}.', n)).join('')}</div>`;
+  } else if (kind === 'openings') {
+    $('#inspTitle').textContent = tr(it.type === 'door' ? 'Door' : 'Window');
+    s += field('name', tr('name'), it.name, 'text');
+    s += field('type', tr('type'), it.type, 'select', { door: tr('door'), window: tr('wall window'), roofWindow: tr('roof window (slope)') });
+    if (it.type !== 'roofWindow') s += field('wall', tr('wall'), it.wall, 'select', WALLS);
+    s += field('offset', tr('from corner'), it.offset) + field('width', tr('width'), it.width);
+    if (it.type === 'door') s += field('inset', tr('inset (niche)'), it.inset ?? 0) + field('height', tr('height'), it.height) + field('hinge', tr('hinges'), it.hinge, 'select', { left: tr('left (at "from corner")'), right: tr('right') }) + field('swing', tr('opens'), it.swing, 'select', { in: tr('inward'), out: tr('outward') });
+    else s += field('zBottom', tr('bottom edge'), it.zBottom) + field('zTop', tr('top edge'), it.zTop);
+    s += `<div class="info">${tr('"From corner" = distance from the corner with the lower coordinate (S/N from wall W, W/E from wall S). Roof window heights are measured vertically from the floor.')}</div>`;
+    s += `<div class="row2"><button data-act="del">${tr('Delete')}</button></div>`;
+  } else if (kind === 'fixtures') {
+    $('#inspTitle').textContent = FIX_TYPES[it.type] || tr('Item');
+    s += field('name', tr('name'), it.name, 'text') + field('type', tr('type'), it.type, 'select', FIX_TYPES);
+    if (it.type === 'light') s += field('x', 'x', it.x) + field('y', 'y', it.y);
+    else s += field('wall', tr('wall'), it.wall, 'select', WALLS) + field('offset', tr('from corner'), it.offset) + field('z', tr('height'), it.z);
+    s += field('note', tr('note'), it.note ?? '', 'text') + `<div class="row2"><button data-act="del">${tr('Delete')}</button></div>`;
+  } else if (it.type === 'strut') {
+    $('#inspTitle').textContent = tr('Sloped beam');
+    s += field('name', tr('name'), it.name, 'text');
+    for (const [k, l] of [['x', 'start x'], ['y', 'start y'], ['z', 'start height'], ['x2', 'end x'], ['y2', 'end y'], ['z2', 'end height'], ['w', 'section width'], ['d', 'section height']]) s += field(k, tr(l), it[k]);
+    s += field('color', tr('color'), it.color || '#8b5a2b', 'color') + field('note', tr('note'), it.note ?? '', 'text');
+    s += `<div class="info">${tr('Length {len} cm, pitch {deg}°. Collisions are checked along the axis.', { len: Math.round(Math.hypot(it.x2 - it.x, it.y2 - it.y, it.z2 - it.z)), deg: Math.round(Math.atan2(Math.abs(it.z2 - it.z), Math.hypot(it.x2 - it.x, it.y2 - it.y)) * 180 / Math.PI) })}</div>`;
+    s += `<div class="row2"><button data-act="dup">${tr('Duplicate')}</button><button data-act="del">${tr('Delete')}</button></div>`;
+  } else {
+    $('#inspTitle').textContent = tr(kind === 'obstacles' ? 'Obstacle' : 'Furniture');
+    s += field('name', tr('name'), it.name, 'text');
+    s += field('type', tr('type'), it.type, 'select', kind === 'obstacles' ? OBS_TYPES : TYPES);
+    for (const k of ['x', 'y', 'z', 'w', 'd', 'h']) s += field(k, NUM[k], it[k]);
+    s += field('rot', tr('front faces'), it.rot, 'select', { 0: tr('0° – away from S (↑)'), 90: tr('90° – toward W (←)'), 180: tr('180° – toward S (↓)'), 270: tr('270° – toward E (→)') });
+    s += field('clear', NUM.clear, it.clear ?? 0);
+    if (it.type === 'bed' || it.type === 'cabinbed') s += field('mh', NUM.mh, it.mh ?? 50);
+    if (it.type === 'cabinbed') s += field('drawers', NUM.drawers, it.drawers ?? '') + field('trundle', tr('trundle'), String(!!it.trundle), 'select', { true: tr('yes (pull-out)'), false: tr('no') });
+    if (it.type === 'loftbed') s += field('dh', tr('base height'), it.dh ?? 125);
+    if (it.type === 'shelf') s += field('cols', NUM.cols, it.cols ?? '') + field('rows', NUM.rows, it.rows ?? '');
+    if (it.type === 'drawers') s += field('drawers', NUM.drawers, it.drawers ?? '');
+    if (it.type === 'cornerwardrobe') { const p = cornerPoly(it), fl = Math.hypot(p[3][0] - p[4][0], p[3][1] - p[4][1]); s += field('corner', tr('corner'), it.corner || 'NE', 'select', { NE: 'NE', NW: 'NW', SE: 'SE', SW: 'SW' }) + field('dA', tr('depth at wall S/N'), it.dA ?? 60) + field('dB', tr('depth at wall W/E'), it.dB ?? 50) + field('drawers', tr('drawers at the bottom'), it.drawers ?? 0) + `<div class="info">${tr('Front {fl} cm at {deg}° (45° when width − depth W/E = depth − depth S/N). Footprint {area} m².', { fl: Math.round(fl), deg: Math.round(Math.atan2(it.d - (it.dA ?? 60), it.w - (it.dB ?? 50)) * 180 / Math.PI), area: (polyArea(p) / 1e4).toFixed(2) })}</div>`; }
+    if (it.type === 'wardrobe') s += field('drawers', tr('drawers at the bottom'), it.drawers ?? 0) + field('drawerH', tr('drawer height'), it.drawerH ?? 22) + field('slide', tr('doors'), String(!!it.slide), 'select', { false: tr('hinged (2 leaves)'), true: tr('sliding') }) + (it.slide ? field('panels', tr('sliding panels'), it.panels ?? '') : '') + field('sections', tr('sections (2 leaves)'), it.sections ?? '') + field('slopeFit', tr('shape'), String(!!it.slopeFit), 'select', { false: tr('box'), true: tr('follows the slope') }) + `<div class="info">${tr('{n} sections with 2 leaves each, inner shelf width ≈ {inner} cm (boards {panel} cm), leaf ≈ {leaf} cm.', { n: wardrobeSections(it), inner: Math.round(wardrobeInner(it)), panel: PANEL, leaf: Math.round(it.w / wardrobeSections(it) / 2) })}${wardrobeLowWings(it).map(q => '<br>' + tr('Section {sec}: the leaf on the low side of the slope is straight up to {zt} cm, with a triangular door above it (up to {zTop} cm) hinged on the higher side.', q)).join('')}</div>`;
+    if (it.type === 'stairs') s += field('steps', tr('steps'), it.steps ?? 4);
+    s += field('color', tr('color'), it.color || '#cccccc', 'color');
+    s += field('note', tr('note'), it.note ?? '', 'text');
+    const b = box(it), g = R();
+    const mt = mattressTop(it);
+    s += `<div class="info">${tr('Footprint {w}×{d} cm · ceiling above the lowest point {c} cm', { w: fp(it).w, d: fp(it).d, c: Math.round(g.ceil(b.y0)) })}${mt != null ? ' · ' + tr('above the mattress {a}–{b} cm', { a: Math.round(g.ceil(b.y0) - mt), b: Math.round(g.ceil(b.y1) - mt) }) : ''}${it.type === 'loftbed' ? ' · ' + tr('free height under the bed {h} cm', { h: Math.round(b.z0) }) : ''}</div>`;
+    if (it.type === 'loftbed' || it.type === 'cabinbed') s += `<div class="info">${tr('For this bed, width = bed length (along the ladder), depth = bed width; front = ladder side.')}</div>`;
+    s += `<div class="row2"><button data-act="rotL">⟲ 90°</button><button data-act="rotR">⟳ 90°</button><button data-act="dup">${tr('Duplicate')}</button><button data-act="del">${tr('Delete')}</button></div>`;
+  }
+  el.innerHTML = s;
+}
+$('#insp').addEventListener('change', e => {
+  const k = e.target.dataset.k; if (!k) return;
+  const [, it] = find(state.sel); if (!it) return;
+  let v = e.target.value; if (k === 'trundle' || k === 'slopeFit' || k === 'slide') v = v === 'true'; const isNum = e.target.type === 'number' || k === 'rot';
+  if (k === 'type' && find(state.sel)[0] === 'fixtures') renderInspector.lastSel = null;
+  if (isNum && typeof v === 'string') { if (v === '') v = undefined; else v = parseFloat(v.replace(',', '.')); if (Number.isNaN(v)) return; }
+  mutate(() => {
+    const path = k.split('.'); let o = it; while (path.length > 1) o = o[path.shift()];
+    if (k === 'rot') { const f0 = fp(it), cx = it.x + f0.w / 2, cy = it.y + f0.d / 2; it.rot = v; const f1 = fp(it); it.x = r1(cx - f1.w / 2); it.y = r1(cy - f1.d / 2); }
+    else if (v === undefined) delete o[path[0]]; else o[path[0]] = v;
+  }, { keepInspector: !['type', 'rot'].includes(k) });
+  if (['type', 'rot', 'slope.angle'].includes(k)) renderInspector.lastSel = null, renderInspector();
+});
+$('#insp').addEventListener('click', e => {
+  const a = e.target.dataset.act; if (!a) return;
+  if (a === 'del') delSel(); if (a === 'dup') dupSel(); if (a === 'rotL') rotSel(90); if (a === 'rotR') rotSel(-90);
+});
+function delSel() { const [kind, it] = find(state.sel); if (!it || kind === 'room') return; mutate(() => state.model[kind].splice(state.model[kind].indexOf(it), 1)); state.sel = null; renderAll(); }
+function dupSel() { const [kind, it] = find(state.sel); if (!it || kind === 'room' || kind === 'openings' || kind === 'fixtures') return; const c = structuredClone(it); c.id = newId(it.name); moveBy(c, 20, 20); mutate(() => state.model[kind].push(c)); select(c.id); }
+function rotSel(deg) { const [kind, it] = find(state.sel); if (!it || (kind !== 'furniture' && kind !== 'obstacles') || it.type === 'strut') return; mutate(() => { const f0 = fp(it), cx = it.x + f0.w / 2, cy = it.y + f0.d / 2; it.rot = (((it.rot || 0) + deg) % 360 + 360) % 360; const f1 = fp(it); it.x = r1(cx - f1.w / 2); it.y = r1(cy - f1.d / 2); }); renderInspector.lastSel = null; renderInspector(); }
+
+function renderProblems() {
+  const el = $('#problems');
+  el.innerHTML = problems.list.length ? (problems.list.some(p => p.sev !== 'note') ? '' : `<div class="help">${tr('✓ No collisions.')}</div>`) + problems.list.map((p, i) => `<div class="${p.sev}" data-i="${i}">${esc(p.msg)}</div>`).join('') : `<div class="help">${tr('✓ No collisions.')}</div>`;
+}
+$('#problems').onclick = e => { const d = e.target.closest('[data-i]'); if (d) select(problems.list[+d.dataset.i].ids[0]); };
+function renderStats() { $('#stats').innerHTML = stats().map(([k, v]) => `<tr><td>${k}</td><td>${v.toFixed(1)} m²</td></tr>`).join(''); }
+
+let roomSig = '';
+function renderAll(opts = {}) {
+  if (!state.model) return;
+  problems = check();
+  const sig = JSON.stringify([state.model.room, state.model.openings]);
+  if (sig !== roomSig) { roomSig = sig; build3DRoom(); }
+  renderPlan(); build3D(); renderList(); renderProblems(); renderStats();
+  if (!opts.keepInspector) renderInspector.lastSel = null;
+  renderInspector();
+  $('#dirty').textContent = state.dirty ? '● ' + tr('unsaved') : '';
+  document.title = (state.dirty ? '● ' : '') + (state.model.meta?.name || tr('Attic Room Planner'));
+}
+
+// adding items
+$('#addSel').innerHTML += LIB.map((l, i) => `<option value="${i}">${esc(l.name)}</option>`).join('');
+$('#addSel').onchange = e => {
+  const l = LIB[e.target.value]; e.target.value = ''; if (!l) return;
+  const g = R(), it = { id: newId(l.name), name: l.name, x: 0, y: 0, z: 0, rot: 0, clear: 0, ...structuredClone(l) };
+  it.x = Math.round((g.L - it.w) / 2); it.y = Math.round(Math.max(g.ys, (g.D - it.d) / 2));
+  mutate(() => state.model.furniture.push(it)); select(it.id);
+};
+$('#addObs').onchange = e => {
+  const t = e.target.value; e.target.value = ''; if (!t) return;
+  const g = R(), base = { strut: { x2: Math.round(g.L / 2), y2: Math.round(g.D / 2) + 100, z2: g.H, w: 15, d: 15, z: 0, color: '#8b5a2b' }, beam: { w: 14, d: 200, h: 16, z: 200, color: '#8b5a2b' }, post: { w: 14, d: 14, h: g.H, z: 0, color: '#8b5a2b' }, radiator: { w: 80, d: 10, h: 60, z: 10, clear: 20 }, box: { w: 40, d: 40, h: 100, z: 0 } }[t];
+  const it = { id: newId(OBS_TYPES[t]), name: OBS_TYPES[t][0].toUpperCase() + OBS_TYPES[t].slice(1), type: t, x: Math.round(g.L / 2), y: Math.round(g.D / 2), rot: 0, ...base };
+  mutate(() => state.model.obstacles.push(it)); select(it.id);
+};
+
+// keys
+addEventListener('keydown', e => {
+  const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName);
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); save(); return; }
+  if (typing) return;
+  if (mod && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); doUndo(); return; }
+  if (mod && (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey))) { e.preventDefault(); doRedo(); return; }
+  if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); dupSel(); return; }
+  if (e.key === 'r' || e.key === 'R') { rotSel(e.shiftKey ? 90 : -90); return; }
+  if (e.key === 'Delete' || e.key === 'Backspace') { delSel(); return; }
+  if (e.key === 'Escape') { select(null); return; }
+  const mv = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+  if (mv) { const [kind, it] = find(state.sel); if (kind === 'furniture' || kind === 'obstacles') { e.preventDefault(); const s = e.shiftKey ? 10 : 1; mutate(() => moveBy(it, mv[0] * s, mv[1] * s)); } }
+});
+function doUndo() { if (!undoStack.length) return; redoStack.push(snap()); state.model = JSON.parse(undoStack.pop()); changed(); }
+function doRedo() { if (!redoStack.length) return; undoStack.push(snap()); state.model = JSON.parse(redoStack.pop()); changed(); }
+$('#bUndo').onclick = doUndo; $('#bRedo').onclick = doRedo;
+
+// ---------------------------------------------------------------- files
+function pretty(v, ind = '') {
+  if (Array.isArray(v)) {
+    if (!v.length) return '[]';
+    if (v.every(x => x && typeof x === 'object')) return '[\n' + v.map(x => ind + '  ' + JSON.stringify(x)).join(',\n') + '\n' + ind + ']';
+    return JSON.stringify(v);
+  }
+  if (v && typeof v === 'object') return '{\n' + Object.keys(v).map(k => ind + '  ' + JSON.stringify(k) + ': ' + (ind.length >= 2 ? JSON.stringify(v[k]) : pretty(v[k], ind + '  '))).join(',\n') + '\n' + ind + '}';
+  return JSON.stringify(v);
+}
+const draftKey = () => 'atticPlannerDraft:' + state.file;
+function saveDraft() { try { localStorage.setItem(draftKey(), JSON.stringify({ t: Date.now(), json: snap() })); } catch { } }
+function clearDraft() { try { localStorage.removeItem(draftKey()); } catch { } }
+function banner(html, actions = {}) {
+  const b = $('#banner'); if (!html) { b.classList.remove('show'); b.innerHTML = ''; return; }
+  b.innerHTML = html + Object.keys(actions).map((k, i) => ` <button data-b="${i}">${esc(k)}</button>`).join('');
+  b.classList.add('show');
+  b.querySelectorAll('[data-b]').forEach(btn => btn.onclick = () => { banner(null); Object.values(actions)[+btn.dataset.b](); });
+}
+function checkDraft() {
+  let d = null; try { d = JSON.parse(localStorage.getItem(draftKey()) || 'null'); } catch { }
+  if (!d || d.json === snap()) { clearDraft(); return; }
+  banner(tr('You have unsaved changes in <b>{file}</b> from {date}.', { file: esc(state.file), date: new Date(d.t).toLocaleString(LANG) }), {
+    [tr('Restore')]: () => { pushUndo(snap()); state.model = normalize(JSON.parse(d.json)); state.dirty = true; renderAll(); },
+    [tr('Discard')]: () => clearDraft(),
+  });
+}
+async function loadFile(name, { keepUndo = false, quiet = false } = {}) {
+  const r = await fetch(encodeURIComponent(name), { cache: 'no-store' });
+  if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
+  const text = await r.text(), m = normalize(JSON.parse(text));
+  const first = !state.model;
+  if (state.model && keepUndo) pushUndo(snap());
+  state.file = name; state.diskText = text; state.pendingDisk = null; state.model = m; state.dirty = false;
+  history.replaceState(null, '', urlFor(name));
+  if (state.sel && !find(state.sel)[1]) state.sel = null;
+  renderAll(); if (first) { setView(params.get('view') || 'iso'); const c = params.get('cam')?.split(',').map(Number); if (c?.length === 6) { camera.position.copy(V(c[0], c[1], c[2])); controls.target.copy(V(c[3], c[4], c[5])); controls.update(); } }
+  if (!quiet) checkDraft();
+  refreshFiles();
+}
+async function refreshFiles() {
+  let files = [state.file];
+  try { const r = await fetch('api/list', { cache: 'no-store' }); if (r.ok) { files = await r.json(); state.api = true; } } catch { }
+  if (!files.includes(state.file)) files.push(state.file);
+  $('#fileSel').innerHTML = files.map(f => `<option${f === state.file ? ' selected' : ''}>${esc(f)}</option>`).join('');
+}
+$('#fileSel').onchange = e => { const f = e.target.value; if (state.dirty) saveDraft(); loadFile(f).catch(err => toast(err.message)); };
+async function save(name = state.file) {
+  const text = pretty(state.model) + '\n';
+  if (!state.api) { download(name, text); toast(tr('Server is not running – file downloaded. Run ./serve.py to save directly.')); return; }
+  const r = await fetch(encodeURIComponent(name), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: text });
+  if (!r.ok) { toast(tr('Save failed: {err}', { err: await r.text() })); return; }
+  if (name !== state.file) clearDraft();
+  state.file = name; state.diskText = text; state.dirty = false; clearDraft();
+  history.replaceState(null, '', urlFor(name));
+  toast(tr('Saved: {name}', { name })); renderAll({ keepInspector: true }); refreshFiles();
+}
+function download(name, text) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+$('#bSave').onclick = () => save();
+$('#bSaveAs').onclick = () => {
+  let n = prompt(tr('Variant name (.json file):'), state.file.replace(/\.json$/, '') + '-b'); if (!n) return;
+  n = n.trim().replace(/\.json$/i, '') + '.json';
+  if (state.model.meta) state.model.meta.name = (state.model.meta.name || '').replace(/ – .*$/, '') + ' – ' + n.replace(/\.json$/, '');
+  save(n);
+};
+$('#bReload').onclick = () => loadFile(state.file, { keepUndo: true, quiet: true }).then(() => toast(tr('Loaded from file (Ctrl+Z restores the previous state)'))).catch(err => toast(err.message));
+$('#bDownload').onclick = () => download(state.file, pretty(state.model) + '\n');
+$('#bImport').onclick = () => $('#fileInput').click();
+$('#fileInput').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return; e.target.value = '';
+  try { const m = normalize(JSON.parse(await f.text())); if (state.model) pushUndo(snap()); const first = !state.model; state.model = m; state.file = f.name; state.dirty = true; renderAll(); if (first) setView('iso'); refreshFiles(); }
+  catch (err) { toast(tr('Invalid JSON: {err}', { err: err.message })); }
+};
+// watch the file on disk (e.g. when an AI assistant or an editor changes it)
+setInterval(async () => {
+  if (!state.model || !state.api || drag) return;
+  try {
+    const r = await fetch(encodeURIComponent(state.file), { cache: 'no-store' }); if (!r.ok) return;
+    const text = await r.text(); if (text === state.diskText || text === state.pendingDisk) return;
+    if (!state.dirty) { await loadFile(state.file, { keepUndo: true, quiet: true }); toast(tr('File changed on disk – reloaded')); }
+    else { state.pendingDisk = text; banner(tr('File <b>{file}</b> changed on disk, but you have unsaved changes.', { file: esc(state.file) }), { [tr('Load from file (Ctrl+Z brings my changes back)')]: () => loadFile(state.file, { keepUndo: true, quiet: true }), [tr('Keep mine')]: () => { } }); }
+  } catch { }
+}, 2000);
+
+loadFile(state.file).catch(err => {
+  $('#plan').insertAdjacentHTML('beforeend', `<div style="position:absolute;inset:20px;background:#fff;padding:16px;border:1px solid #ddd;border-radius:8px">
+    ${tr('<b>Could not load {file}</b> ({err}).<br><br>Run <code>./serve.py</code> in the project folder and open <code>http://127.0.0.1:8765/planner.html</code>,<br>or use the <b>Open JSON…</b> button.', { file: esc(state.file), err: esc(err.message) })}</div>`);
+});
+</script>
+</body>
+</html>
