@@ -6,6 +6,10 @@ with the slope, roof beams, doors and windows, and keeps the whole design in one
 file. That makes it easy to edit **by hand or together with an AI assistant**: the AI changes
 the JSON, and the page reloads it automatically.
 
+**Live demo:** <https://svamberg.github.io/attic-room-planner/planner.html> – runs right in
+the browser; changes can only be downloaded as JSON there. To save straight to disk, run
+`./serve.py` locally (see [Quick start](#quick-start)).
+
 The user interface is in English and Czech (switch in the top-right corner); other
 languages can be added as a single file.
 
