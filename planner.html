@@ -185,11 +185,12 @@ const LIB = [
   { name: 'Chest of drawers 80×48×100', type: 'drawers', w: 80, d: 48, h: 100, drawers: 4, clear: 50, color: '#ece8e1' },
   { name: 'Bedside table 40×40×55', type: 'drawers', w: 40, d: 40, h: 55, drawers: 2, color: '#c9a27a' },
   { name: 'Wall shelf 80×25', type: 'wallshelf', w: 80, d: 25, h: 3, z: 150, color: '#d8c3a5' },
+  { name: '24" monitor on a stand', type: 'monitor', w: 54, d: 20, h: 48, z: 75, color: '#2b2b2b' },
   { name: 'Bean bag', type: 'box', w: 80, d: 80, h: 60, color: '#c0504d' },
   { name: 'Rug 160×230', type: 'rug', w: 160, d: 230, h: 1, collide: false, color: '#8fb3c9' },
   { name: 'Generic box', type: 'box', w: 50, d: 50, h: 50, color: '#bbbbbb' },
 ];
-const TYPES = { cornerwardrobe: 'corner wardrobe (angled front)', bed: 'bed', loftbed: 'raised bed', cabinbed: 'bed with storage/trundle', stairs: 'steps with drawers', wardrobe: 'wardrobe', desk: 'desk', chair: 'chair', shelf: 'shelf unit', drawers: 'chest of drawers', wallshelf: 'wall shelf', rug: 'rug', box: 'box' };
+const TYPES = { cornerwardrobe: 'corner wardrobe (angled front)', bed: 'bed', loftbed: 'raised bed', cabinbed: 'bed with storage/trundle', stairs: 'steps with drawers', wardrobe: 'wardrobe', desk: 'desk', chair: 'chair', monitor: 'monitor (front = screen)', shelf: 'shelf unit', drawers: 'chest of drawers', wallshelf: 'wall shelf', rug: 'rug', box: 'box' };
 const OBS_TYPES = { beam: 'beam', strut: 'sloped beam / brace', post: 'post', radiator: 'radiator', box: 'obstacle' };
 const FIX_TYPES = { socket: 'socket', light: 'light', switch: 'switch' };
 const WALLS = { S: 'S – knee wall', N: 'N – opposite', W: 'W – left (x=0)', E: 'E – right' };
@@ -236,6 +237,23 @@ function R() {
     ceil: y => Math.min(r.height, k + Math.max(0, y) * t),
     yAt: h => Math.max(0, (h - k) / t),
   };
+}
+// recessed roof window: section = cut through the recess [y, z] – bottom edge of the opening in the slope, bottom edge of the frame, top edge of the frame, top edge of the opening in the slope
+const recessOf = o => o.type === 'roofWindow' && Array.isArray(o.section) && o.section.length === 4 ? o.section : null;
+function recessTop(P, y) {
+  let z = -Infinity;
+  for (let i = 0; i < 3; i++) { const [ya, za] = P[i], [yb, zb] = P[i + 1]; if (y >= Math.min(ya, yb) - 1e-6 && y <= Math.max(ya, yb) + 1e-6) z = Math.max(z, Math.abs(yb - ya) < 1e-6 ? Math.max(za, zb) : za + (zb - za) * (y - ya) / (yb - ya)); }
+  return z;
+}
+// ceiling above a box – higher inside the recess of a roof window
+function ceilBox(b) {
+  const g = R(); let c = g.ceil(b.y0);
+  for (const o of state.model.openings) {
+    const P = recessOf(o); if (!P || b.x0 < o.offset - .5 || b.x1 > o.offset + o.width + .5 || b.y0 < P[0][0] - .5) continue;
+    let m = Infinity; for (let i = 0; i <= 20; i++) { const y = b.y0 + (b.y1 - b.y0) * i / 20; m = Math.min(m, Math.max(g.ceil(y), recessTop(P, Math.max(y, P[0][0])))); }
+    c = Math.max(c, m);
+  }
+  return c;
 }
 function strutBB(it) { const hw = (it.w || 14) / 2, hd = (it.d || 14) / 2; return { x0: Math.min(it.x, it.x2) - hw, x1: Math.max(it.x, it.x2) + hw, y0: Math.min(it.y, it.y2) - hw, y1: Math.max(it.y, it.y2) + hw, z0: Math.min(it.z, it.z2) - hd, z1: Math.max(it.z, it.z2) + hd }; }
 // corner wardrobe: pentagon in a w×d rectangle at a corner, arm depths dA (at wall S/N) and dB (at wall W/E)
@@ -286,6 +304,7 @@ function doorZone(o) {
 }
 function windowZone(o) {
   const { yAt } = R();
+  const P = recessOf(o); if (P) return { x0: o.offset, x1: o.offset + o.width, y0: P[0][0], y1: P[3][0], z0: P[1][1], z1: P[2][1] };
   if (o.type === 'roofWindow') return { x0: o.offset, x1: o.offset + o.width, y0: yAt(o.zBottom), y1: yAt(o.zTop) + 20, z0: o.zBottom, z1: o.zTop };
   if (o.type === 'window') { const fr = wallFrame(o.wall); return { ...rectOf([wp(fr, o.offset, 0), wp(fr, o.offset + o.width, 25)]), z0: o.zBottom, z1: o.zTop }; }
   return null;
@@ -313,7 +332,7 @@ function check() {
     const b = box(it);
     if (it.type === 'strut') continue;
     if (b.x0 < -0.5 || b.y0 < -0.5 || b.x1 > g.L + 0.5 || b.y1 > g.D + 0.5) add('err', tr('{name}: extends outside the room', { name: it.name }), it.id);
-    const c = g.ceil(b.y0);
+    const c = ceilBox(b);
     if (it.type !== 'beam' && !it.slopeFit && b.z1 > c + 0.5) add('err', tr('{name}: hits the slope (ceiling {c} cm, top edge {z} cm)', { name: it.name, c: Math.round(c), z: Math.round(b.z1) }), it.id);
   }
   for (let i = 0; i < F.length; i++) {
@@ -394,8 +413,8 @@ function renderPlan() {
   for (const o of m.openings) {
     const sel = state.sel === o.id ? ' sel' : '', cls = problems.st[o.id] || '';
     if (o.type === 'roofWindow') {
-      const y0 = g.yAt(o.zBottom), y1 = g.yAt(o.zTop);
-      s += `<g class="it ${cls}${sel}" data-id="${esc(o.id)}"><rect class="body" x="${o.offset}" y="${Y(y1)}" width="${o.width}" height="${y1 - y0}" fill="#bfe0f5" fill-opacity=".8" stroke-dasharray="4 2"/><text x="${o.offset + o.width / 2}" y="${Y((y0 + y1) / 2) + 3}" text-anchor="middle" class="small">${esc(o.name)}</text></g>`;
+      const P = recessOf(o), y0 = P ? P[0][0] : g.yAt(o.zBottom), y1 = P ? P[3][0] : g.yAt(o.zTop);
+      s += `<g class="it ${cls}${sel}" data-id="${esc(o.id)}"><rect class="body" x="${o.offset}" y="${Y(y1)}" width="${o.width}" height="${y1 - y0}" fill="#bfe0f5" fill-opacity="${P ? .35 : .8}" stroke-dasharray="4 2"/>${P ? `<rect x="${o.offset + 2}" y="${Y(P[2][0])}" width="${o.width - 4}" height="${P[2][0] - P[1][0]}" fill="#9fd0f0" fill-opacity=".6" stroke="#4a90c0" stroke-width=".8"/>` : ''}<text x="${o.offset + o.width / 2}" y="${Y((y0 + y1) / 2) + 3}" text-anchor="middle" class="small">${esc(o.name)}</text></g>`;
     } else {
       const fr0 = wallFrame(o.wall), ins = o.inset || 0, fr = { ...fr0, o: wp(fr0, 0, -ins) };
       const gap = rectOf([wp(fr, o.offset, -T - 1), wp(fr, o.offset + o.width, 1)]);
@@ -474,6 +493,7 @@ function itemSvg(it, Y) {
   else if (it.type === 'wardrobe') { s += line(4, d / 2, w - 4, d / 2, 'deco'); const n = wardrobeSections(it); for (let i = 1; i < n; i++) s += line(i * w / n, 0, i * w / n, d, 'deco'); for (let i = 0; i < n; i++) s += line((i + .5) * w / n, d - 4, (i + .5) * w / n, d, 'deco'); }
   if (it.type === 'shelf') { const c = it.cols || Math.max(1, Math.round(w / 38)); for (let i = 1; i < c; i++) s += line(i * w / c, 0, i * w / c, d, 'deco'); }
   if (it.type === 'chair') s += poly(8, 2, w - 8, 9, 'deco');
+  if (it.type === 'monitor') s += poly(0, 3, w, 7, 'deco');
   if (it.type === 'radiator') for (let u = 6; u < w; u += 6) s += line(u, 1, u, d - 1, 'deco');
   if (!isObs && it.type !== 'rug' && it.type !== 'beam') s += line(0, d, w, d, 'front');
   const [cx, cy] = loc(it, w / 2, d / 2), vert = f.w < 70 && f.d > f.w;
@@ -558,7 +578,22 @@ function build3DRoom() {
   const wc = '#f1ede6';
   if (k > 0) wall(poly3([V(0, 0, 0), V(L, 0, 0), V(L, 0, k), V(0, 0, k)], wc), [0, -1, 0], 'S');
   const sa = Math.atan(g.t);
-  if (ys > 0) wall(poly3([V(0, 0, k), V(L, 0, k), V(L, ys, zt), V(0, ys, zt)], '#ece6dc'), [0, -Math.sin(sa), Math.cos(sa)], 'slope');
+  const recs = m.openings.filter(recessOf);
+  if (ys > 0 && !recs.length) wall(poly3([V(0, 0, k), V(L, 0, k), V(L, ys, zt), V(0, ys, zt)], '#ece6dc'), [0, -Math.sin(sa), Math.cos(sa)], 'slope');
+  else if (ys > 0) { // slope with holes for recessed windows (u = x, v = horizontal distance y)
+    const sh = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(L, 0), new THREE.Vector2(L, ys), new THREE.Vector2(0, ys)]);
+    for (const o of recs) { const P = recessOf(o); sh.holes.push(new THREE.Path([new THREE.Vector2(o.offset, P[0][0]), new THREE.Vector2(o.offset, P[3][0]), new THREE.Vector2(o.offset + o.width, P[3][0]), new THREE.Vector2(o.offset + o.width, P[0][0])])); }
+    const sg = new THREE.ShapeGeometry(sh), pa = sg.attributes.position;
+    for (let i = 0; i < pa.count; i++) { const v = V(pa.getX(i), pa.getY(i), g.ceil(pa.getY(i))); pa.setXYZ(i, v.x, v.y, v.z); }
+    sg.computeVertexNormals(); wall(new THREE.Mesh(sg, mat('#ece6dc', { side: THREE.DoubleSide })), [0, -Math.sin(sa), Math.cos(sa)], 'slope');
+    for (const o of recs) { // linings (bottom, top, sides) and glass in the frame plane
+      const P = recessOf(o), x0 = o.offset, x1 = o.offset + o.width, lc = '#f3efe8';
+      for (let i = 0; i < 3; i++) { const [ya, za] = P[i], [yb, zb] = P[i + 1]; if (i === 1) continue; roomG.add(poly3([V(x0, ya, za), V(x1, ya, za), V(x1, yb, zb), V(x0, yb, zb)], lc)); }
+      for (const x of [x0, x1]) roomG.add(poly3(P.map(([y, z]) => V(x, y, z)), lc));
+      const q = poly3([V(x0, P[1][0], P[1][1]), V(x1, P[1][0], P[1][1]), V(x1, P[2][0], P[2][1]), V(x0, P[2][0], P[2][1])], '#9fd0f0', { emissive: 0x4a90c0, emissiveIntensity: .5 });
+      q.userData = { id: o.id }; roomG.add(q);
+    }
+  }
   if (ys < D) wall(poly3([V(0, ys, H), V(L, ys, H), V(L, D, H), V(0, D, H)], '#f6f4f0'), [0, 0, 1], 'C');
   const zD = g.ceil(D);
   wall(poly3([V(0, D, 0), V(L, D, 0), V(L, D, zD), V(0, D, zD)], wc), [0, 1, 0], 'N');
@@ -578,6 +613,7 @@ function build3DRoom() {
     wall(poly3([V(x0, a, g.ceil(a)), V(x1, a, g.ceil(a)), V(x1, b, g.ceil(b)), V(x0, b, g.ceil(b))], '#f6f4f0'), [0, 0, 1], 'C');
   }
   for (const o of m.openings) {
+    if (o.type === 'roofWindow' && recessOf(o)) continue;
     if (o.type === 'roofWindow') {
       const y0 = g.yAt(o.zBottom), y1 = g.yAt(o.zTop), off = .6, dy = Math.sin(sa) * off, dz = -Math.cos(sa) * off;
       const q = poly3([V(o.offset, y0 + dy, o.zBottom + dz), V(o.offset + o.width, y0 + dy, o.zBottom + dz), V(o.offset + o.width, y1 + dy, o.zTop + dz), V(o.offset, y1 + dy, o.zTop + dz)], '#9fd0f0', { emissive: 0x4a90c0, emissiveIntensity: .5 });
@@ -752,6 +788,11 @@ function itemMesh(it) {
     case 'chair': {
       B(-X + 6, X - 6, -Yd + 6, Yd - 6, 42, 48); B(-X + 8, X - 8, -Yd + 3, -Yd + 8, 52, h);
       B(-2.5, 2.5, -2.5, 2.5, 8, 42, '#333'); B(-X + 6, X - 6, -2, 2, 0, 8, '#333'); B(-2, 2, -Yd + 6, Yd - 6, 0, 8, '#333'); break;
+    }
+    case 'monitor': {
+      const ph = Math.min(h, 33);
+      B(-11, 11, -Yd, Yd - 2, 0, 1.5, c); B(-2.5, 2.5, -Yd + .5, -Yd + 3, 1.5, h - ph / 2, c);
+      B(-X, X, -Yd + 3, -Yd + 7, h - ph, h, c); B(-X + 1, X - 1, -Yd + 7, -Yd + 7.3, h - ph + 2.5, h - 1, '#1d3346', false); break;
     }
     case 'shelf': {
       const t = 3.5, ti = 1.6, cols = it.cols || Math.max(1, Math.round(w / 38)), rows = it.rows || Math.max(1, Math.round(h / 38));

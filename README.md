@@ -22,11 +22,13 @@ languages can be added as a single file.
 - **Roof structure as obstacles**: posts, horizontal beams, and sloped beams and braces
   defined by two 3D points.
 - **Openings**: doors (hinge side, swing direction, door in a niche), wall windows and
-  roof windows in the slope.
+  roof windows in the slope. A roof window can sit in a **recess** with its own linings; the
+  ceiling is higher inside the recess, so e.g. a monitor on the desk can stand right under
+  the window.
 - **Fixtures**: sockets, switches and ceiling lights. The planner warns when furniture
   covers a socket.
 - **Furniture library**: beds, trundle and captain's beds, loft beds, wardrobes, desks,
-  shelves, chests of drawers, steps, rugs.
+  monitors, shelves, chests of drawers, steps, rugs.
 - **Custom built-ins**:
   - wardrobes that follow the slope (`slopeFit`);
   - double-door sections with drawers;
@@ -47,6 +49,8 @@ languages can be added as a single file.
   Camera and view can be set in the URL.
 
 ![3D details: slope-fit wardrobe with a triangular top door, corner wardrobe variant](docs/3d-details.png)
+
+![Recessed roof window with a 24" monitor standing in the recess](docs/window-recess.png)
 
 ## Quick start
 
@@ -122,7 +126,8 @@ All lengths are in centimetres. The coordinate system:
     { "id": "door", "name": "Door", "type": "door", "wall": "W", "offset": 450, "width": 90,
       "height": 197, "hinge": "right", "swing": "in", "inset": 18 },
     { "id": "win", "name": "Roof window", "type": "roofWindow", "offset": 134, "width": 72,
-      "zBottom": 115, "zTop": 234 }
+      "zBottom": 115, "zTop": 234,
+      "section": [[61.7, 115], [61.7, 164.5], [157, 234], [224.8, 234]] }   // optional recess
   ],
   "obstacles": [
     { "id": "post", "name": "Roof post", "type": "post", "x": 218, "y": 276, "w": 15, "d": 15, "h": 256 },
@@ -161,10 +166,11 @@ All lengths are in centimetres. The coordinate system:
 | `slide`, `panels` | `wardrobe` | sliding doors and number of panels |
 | `slopeFit` | `wardrobe` | top follows the slope (2 cm gap); `slopeGap` overrides the gap |
 | `corner`, `dA`, `dB` | `cornerwardrobe` | corner (`NE`, `NW`, `SE`, `SW`) and arm depths at walls S/N and W/E |
+| `section` | `roofWindow` | recess cut as four `[y, z]` points: bottom edge of the opening in the slope, bottom edge of the frame, top edge of the frame, top edge of the opening in the slope. Vertical bottom lining = same `y` for the first two points; horizontal top lining = same `z` for the last two |
 | `x2`, `y2`, `z2` | `strut` | end point of a sloped beam (cross-section `w` × `d`) |
 
 **Furniture types:** `bed`, `cabinbed`, `loftbed`, `stairs`, `wardrobe`, `cornerwardrobe`,
-`desk`, `chair`, `shelf`, `drawers`, `wallshelf`, `rug`, `box`.
+`desk`, `chair`, `monitor`, `shelf`, `drawers`, `wallshelf`, `rug`, `box`.
 
 **Obstacle types:** `beam`, `strut`, `post`, `radiator`, `box`.
 

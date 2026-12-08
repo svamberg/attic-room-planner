@@ -49,7 +49,26 @@
       "offset": 134,
       "width": 72,
       "zBottom": 115,
-      "zTop": 234
+      "zTop": 234,
+      "section": [
+        [
+          61.7,
+          115
+        ],
+        [
+          61.7,
+          164.5
+        ],
+        [
+          157,
+          234
+        ],
+        [
+          224.8,
+          234
+        ]
+      ],
+      "note": "Recessed in the slope: the opening in the slope is 115–234 cm high; the bottom lining is vertical and the top lining horizontal. The frame lies between 164.5 and 234 cm."
     }
   ],
   "obstacles": [
@@ -222,10 +241,25 @@
       "note": "Custom desk 150×70 under the window"
     },
     {
+      "id": "monitor",
+      "name": "Monitor 24\"",
+      "type": "monitor",
+      "x": 143,
+      "y": 62,
+      "z": 75,
+      "w": 54,
+      "d": 20,
+      "h": 48,
+      "rot": 0,
+      "clear": 0,
+      "color": "#2b2b2b",
+      "note": "Stands in the window recess, right at the vertical bottom lining – it would hit the slope anywhere else on this desk."
+    },
+    {
       "id": "chair",
       "name": "Chair",
       "type": "chair",
-      "x": 95,
+      "x": 139,
       "y": 110,
       "z": 0,
       "w": 62,
