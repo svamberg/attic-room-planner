@@ -47,6 +47,8 @@ languages can be added as a single file.
   separate JSON files.
 - **Views**: overview, toward the slope, eye level from the door, top view. PNG export.
   Camera and view can be set in the URL.
+- **Export for a joiner**: `export.py` writes the empty room (walls, slope, roof structure,
+  window recess, door, sockets) as DXF in 2D and 3D plus a dimensioned PDF drawing.
 
 ![3D details: slope-fit wardrobe with a triangular top door, corner wardrobe variant](docs/3d-details.png)
 
@@ -79,6 +81,28 @@ the planner still works read-only, and *Save* downloads the JSON instead.
 | `view` | `&view=door` | initial view: `iso`, `slope`, `door`, `top` |
 | `cam` | `&cam=110,330,160,349,170,135` | camera `x,y,z` and target `x,y,z` in room cm |
 | `labels` | `&labels=0` | hide 3D labels (useful for screenshots) |
+
+## Export for a joiner (DXF, PDF)
+
+When someone else designs the built-ins, e.g. a joiner or a kitchen studio, they need the
+room itself, not your furniture. `export.py` reads a room JSON and exports everything except
+the furniture:
+
+```sh
+./export.py room.json            # → export/room-3d.dxf, room-plan.dxf, room-drawing.svg/.pdf
+./export.py room.json -o out -n attic
+```
+
+| File | Contents |
+|---|---|
+| `*-plan.dxf` | 2D floor plan in **mm**. It shows the outline and niches, the slope break and ceiling height contours every 20 cm, the roof structure, window, door swing, radiator, and sockets with their height. |
+| `*-3d.dxf` | 3D model in **mm** made of 3D faces, with one layer per part: `FLOOR`, `WALLS`, `SLOPE`, `CEILING`, `NICHE`, `WINDOW`, `WINDOW_LINING`, `DOOR`, `ROOF_STRUCTURE`, `RADIATOR`, `SOCKETS`, `LIGHT`. |
+| `*-drawing.pdf` / `.svg` | Dimensioned drawing in **cm** for people without CAD. It has the floor plan, a cross-section through the slope, and a section through the window recess. |
+
+DXF (version R12, ASCII) is the usual exchange format for joinery and CAD software
+(AutoCAD, BricsCAD, SketchUp Pro, Fusion, LibreCAD, …). Send it together with the PDF.
+The script needs only Python 3. Converting the drawing to PDF uses Inkscape or `rsvg-convert`
+if one is installed; otherwise print the SVG from a browser.
 
 ## Working with an AI assistant
 
